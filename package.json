@@ -1,0 +1,12 @@
+{
+  "name": "kinoshny",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Локальное приложение «Киношный»: «Буду смотреть», личные оценки Кинопоиска, прогноз оценок, автобэкап и локальный сервер",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/",
+    "backup": "node sync/backup.js",
+    "sync": "node sync/daily.js --headless"
+  }
+}

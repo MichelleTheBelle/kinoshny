@@ -1,0 +1,9 @@
+{
+  "name": "kinopoisk-watchlist-sync",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ежедневная выгрузка списка «Буду смотреть» с Кинопоиска в films-data.js",
+  "dependencies": {
+    "playwright-core": "latest"
+  }
+}

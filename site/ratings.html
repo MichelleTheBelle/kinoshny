@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мои оценки — Киношный</title>
+    <meta name="theme-color" content="#667eea">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="stylesheet" href="css/ui.css">
+    <script src="js/theme.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 24px;
+            min-height: 100vh;
+            font-family: Segoe UI, Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--page-bg);
+            color: var(--text);
+        }
+
+        a {
+            color: var(--link);
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1240px;
+            margin: 0 auto;
+            background: var(--surface);
+            padding: 28px 34px 40px;
+            border-radius: 24px;
+            box-shadow: var(--shadow-card);
+        }
+
+        .page-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin-bottom: 22px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 30px;
+            line-height: 1.15;
+            background: var(--title-gradient);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .subtitle {
+            margin-top: 7px;
+            font-size: 13px;
+            color: var(--text-soft);
+        }
+
+        .sync-status {
+            margin-top: 4px;
+            font-size: 13px;
+            color: var(--text-soft);
+        }
+
+        .sync-status.error {
+            color: var(--danger);
+            font-weight: 600;
+        }
+
+        .head-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 12px;
+            padding: 11px 18px;
+            font-size: 14px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .btn-primary {
+            background: #5a67d8;
+            color: #fff;
+            box-shadow: 0 6px 16px rgba(90, 103, 216, 0.35);
+        }
+
+        .btn-primary:hover {
+            background: #4c56c4;
+        }
+
+        .btn-light {
+            background: var(--accent-soft);
+            color: var(--accent-deep);
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .btn-light:hover {
+            background: var(--accent-soft-hover);
+        }
+
+        /* KPI */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 22px;
+        }
+
+        .kpi {
+            position: relative;
+            overflow: hidden;
+            padding: 18px 20px 16px;
+            border-radius: 16px;
+            background: var(--kpi-bg);
+            border: 1px solid var(--border);
+        }
+
+        .kpi::before {
+            content: '';
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 4px;
+            background: linear-gradient(180deg, #667eea, #9f7aea);
+        }
+
+        .kpi-label {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--text-faint);
+        }
+
+        .kpi-value {
+            margin-top: 6px;
+            font-size: 32px;
+            font-weight: 700;
+            line-height: 1;
+            color: var(--text-strong);
+        }
+
+        .kpi-value small {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-faint);
+        }
+
+        .kpi-note {
+            margin-top: 7px;
+            font-size: 12px;
+            color: var(--text-faint);
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 6px;
+            width: 100%;
+            max-width: 100%;
+            background: var(--accent-soft);
+            padding: 6px;
+            border-radius: 14px;
+            margin-bottom: 20px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .tab-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            padding: 10px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+        }
+
+        .tab-btn:hover {
+            color: var(--accent-deep);
+        }
+
+        .tab-btn.active {
+            background: var(--surface);
+            color: var(--accent-deep);
+            box-shadow: var(--shadow-tab);
+        }
+
+        .tab-panel {
+            display: none;
+        }
+
+        .tab-panel.active {
+            display: block;
+        }
+
+        .tab-panel[hidden] {
+            display: none;
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .controls input,
+        .controls select {
+            width: auto;
+            min-width: 150px;
+            padding: 10px 13px;
+            border: 2px solid var(--border-input-soft);
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: inherit;
+            color: var(--text);
+            background: var(--surface-input);
+            transition: border-color 0.2s;
+        }
+
+        .controls input:focus,
+        .controls select:focus {
+            border-color: var(--accent);
+        }
+
+        .controls .grow {
+            flex: 1 1 220px;
+        }
+
+        .controls .btn {
+            padding: 10px 15px;
+            font-size: 13px;
+        }
+
+        .counter {
+            font-size: 13px;
+            color: var(--text-soft);
+            margin-left: auto;
+        }
+
+        .summary-strip {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        .summary-pill {
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 9px 15px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .summary-pill b {
+            color: var(--text-strong);
+        }
+
+        .method {
+            margin: -6px 0 16px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--surface-soft);
+            padding: 10px 14px;
+            font-size: 12.5px;
+            color: var(--text-muted);
+        }
+
+        .method summary {
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--accent-strong);
+        }
+
+        .method p {
+            margin: 8px 0 2px;
+            line-height: 1.55;
+        }
+
+        /* Forecast cards */
+        .forecast-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .forecast-card {
+            display: grid;
+            grid-template-columns: 78px minmax(0, 1fr) 96px;
+            gap: 16px;
+            align-items: center;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            background: var(--card-bg);
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .forecast-card:hover {
+            border-color: var(--border-strong);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .forecast-card > div {
+            min-width: 0;
+        }
+
+        .fc-title,
+        .rr-title {
+            overflow-wrap: anywhere;
+        }
+
+        .score {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            width: 72px;
+            height: 72px;
+            border-radius: 16px;
+            color: #fff;
+            font-weight: 700;
+        }
+
+        .score b {
+            font-size: 24px;
+            line-height: 1;
+        }
+
+        .score small {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            opacity: 0.9;
+        }
+
+        .score.high {
+            background: linear-gradient(135deg, #2f9e44, #51cf66);
+        }
+
+        .score.good {
+            background: linear-gradient(135deg, #0ca678, #38d9a9);
+        }
+
+        .score.mid {
+            background: linear-gradient(135deg, #e8890c, #fcc419);
+        }
+
+        .score.low {
+            background: linear-gradient(135deg, #d6336c, #f06595);
+        }
+
+        .fc-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text);
+            line-height: 1.3;
+        }
+
+        .fc-title .year {
+            font-weight: 600;
+            color: var(--text-faint);
+        }
+
+        .fc-title a {
+            text-decoration: none;
+        }
+
+        .fc-title a:hover {
+            text-decoration: underline;
+        }
+
+        .fc-meta {
+            margin-top: 4px;
+            font-size: 12.5px;
+            color: var(--text-soft);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 12px;
+        }
+
+        .chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 8px;
+        }
+
+        .chip {
+            font-size: 11.5px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: var(--surface-chip);
+            color: var(--text-muted);
+            max-width: 100%;
+            overflow-wrap: anywhere;
+        }
+
+        .factors {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 9px;
+        }
+
+        .factor {
+            font-size: 11.5px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-weight: 600;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+        }
+
+        .factor.up {
+            background: var(--success-bg);
+            color: var(--success-text);
+        }
+
+        .factor.down {
+            background: var(--danger-bg);
+            color: var(--danger-text);
+        }
+
+        .factor.flat {
+            background: var(--accent-soft);
+            color: var(--text-muted);
+        }
+
+        .similar {
+            margin-top: 9px;
+            font-size: 12px;
+            color: var(--text-soft);
+            line-height: 1.55;
+            overflow-wrap: anywhere;
+        }
+
+        .similar a {
+            color: var(--link);
+            font-weight: 600;
+            text-decoration: none;
+            overflow-wrap: anywhere;
+        }
+
+        .similar a:hover {
+            text-decoration: underline;
+        }
+
+        .similar a b {
+            color: var(--success);
+        }
+
+        .prob {
+            text-align: center;
+        }
+
+        .prob b {
+            display: block;
+            font-size: 20px;
+            color: var(--text-strong);
+        }
+
+        .prob small {
+            display: block;
+            margin-top: 3px;
+            font-size: 10.5px;
+            color: var(--text-faint);
+            line-height: 1.2;
+        }
+
+        .more-wrap {
+            display: flex;
+            justify-content: center;
+            margin-top: 18px;
+        }
+
+        /* Ratings list */
+        .rated-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .rated-row {
+            display: grid;
+            grid-template-columns: 46px minmax(0, 1fr) 84px 100px;
+            gap: 14px;
+            align-items: center;
+            padding: 10px 14px;
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            background: var(--card-bg);
+        }
+
+        .rated-row:hover {
+            background: var(--row-hover-bg);
+        }
+
+        .vote-badge {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            font-size: 17px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .vote-1, .vote-2, .vote-3, .vote-4 {
+            background: #e03131;
+        }
+
+        .vote-5, .vote-6 {
+            background: #f08c00;
+        }
+
+        .vote-7 {
+            background: #0ca678;
+        }
+
+        .vote-8 {
+            background: #2f9e44;
+        }
+
+        .vote-9, .vote-10 {
+            background: #1c7ed6;
+        }
+
+        .rr-title {
+            font-size: 14.5px;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .rr-title a {
+            text-decoration: none;
+        }
+
+        .rr-title a:hover {
+            text-decoration: underline;
+        }
+
+        .rr-title .year {
+            color: var(--text-faint);
+            font-weight: 500;
+        }
+
+        .rr-meta {
+            margin-top: 3px;
+            font-size: 12px;
+            color: var(--text-soft);
+        }
+
+        .rr-kp {
+            font-size: 13px;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .rr-kp b {
+            color: var(--text-strong);
+        }
+
+        .rr-date {
+            font-size: 12px;
+            color: var(--text-faint);
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        /* Stats */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .card {
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 20px 22px;
+            background: var(--card-bg);
+        }
+
+        .card h2 {
+            margin: 0 0 4px;
+            font-size: 17px;
+            color: var(--text-strong);
+        }
+
+        .card .card-hint {
+            margin-bottom: 16px;
+            font-size: 12px;
+            color: var(--text-faint);
+        }
+
+        .card-wide {
+            grid-column: 1 / -1;
+        }
+
+        .dist-row {
+            display: grid;
+            grid-template-columns: 26px 1fr 74px;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 7px;
+            font-size: 12.5px;
+            color: var(--text-muted);
+        }
+
+        .dist-label {
+            font-weight: 700;
+            color: var(--text-strong);
+            text-align: right;
+        }
+
+        .bar-track {
+            height: 16px;
+            background: var(--track-bg);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            border-radius: 8px;
+            min-width: 2px;
+            transition: width 0.4s;
+        }
+
+        .bar-fill.v1 { background: #e03131; }
+        .bar-fill.v2 { background: #f03e3e; }
+        .bar-fill.v3 { background: #f76707; }
+        .bar-fill.v4 { background: #f08c00; }
+        .bar-fill.v5 { background: #f59f00; }
+        .bar-fill.v6 { background: #fab005; }
+        .bar-fill.v7 { background: #0ca678; }
+        .bar-fill.v8 { background: #2f9e44; }
+        .bar-fill.v9 { background: #1c7ed6; }
+        .bar-fill.v10 { background: #1864ab; }
+
+        .dist-value {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .rank-list {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .rank-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 90px;
+            gap: 10px;
+            align-items: center;
+            font-size: 13px;
+        }
+
+        .rank-name {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--text-strong);
+        }
+
+        .rank-name .muted {
+            color: var(--text-faint);
+            font-size: 11.5px;
+            margin-left: 5px;
+        }
+
+        .rank-score {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: flex-end;
+            font-weight: 700;
+            color: var(--text-strong);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .rank-bar {
+            flex: 1;
+            height: 7px;
+            background: var(--track-bg);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .rank-bar span {
+            display: block;
+            height: 100%;
+            border-radius: 4px;
+            background: linear-gradient(90deg, #667eea, #9f7aea);
+        }
+
+        .empty {
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--text-faint);
+            font-size: 14px;
+            background: var(--surface-soft);
+            border: 1px dashed var(--border-strong);
+            border-radius: 16px;
+        }
+
+        .empty b {
+            color: var(--accent-deep);
+        }
+
+        .accuracy-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .accuracy-item {
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px 16px;
+        }
+
+        .accuracy-item b {
+            display: block;
+            font-size: 24px;
+            line-height: 1.1;
+            color: var(--text-strong);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .accuracy-item span {
+            display: block;
+            margin-top: 5px;
+            font-size: 12px;
+            color: var(--text-faint);
+        }
+
+        .accuracy-note {
+            margin-top: 12px;
+            font-size: 12.5px;
+            line-height: 1.55;
+            color: var(--text-soft);
+        }
+
+        @media (max-width: 900px) {
+            .accuracy-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .kpi-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .forecast-card {
+                grid-template-columns: 64px minmax(0, 1fr);
+            }
+
+            .prob {
+                grid-column: 1 / -1;
+                display: flex;
+                gap: 8px;
+                align-items: baseline;
+                justify-content: flex-end;
+            }
+
+            .prob small {
+                margin-top: 0;
+            }
+
+            .rated-row {
+                grid-template-columns: 42px minmax(0, 1fr);
+            }
+
+            .rr-kp,
+            .rr-date {
+                display: none;
+            }
+        }
+
+        @media (max-width: 560px) {
+            body {
+                padding: 10px;
+            }
+
+            .container {
+                padding: 20px 16px 28px;
+                border-radius: 18px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .page-head {
+                gap: 12px;
+                margin-bottom: 16px;
+            }
+
+            .head-actions {
+                width: 100%;
+                gap: 8px;
+            }
+
+            .head-actions .btn {
+                flex: 1 1 auto;
+                justify-content: center;
+                padding: 10px 12px;
+                font-size: 13px;
+                text-align: center;
+                touch-action: manipulation;
+            }
+
+            .tabs {
+                padding: 5px;
+                gap: 4px;
+            }
+
+            .tab-btn {
+                flex: 0 0 auto;
+                padding: 10px 12px;
+                font-size: 13px;
+            }
+
+            .controls {
+                gap: 8px;
+            }
+
+            .controls input,
+            .controls select {
+                font-size: 16px;
+                flex: 1 1 140px;
+                min-width: 0;
+                width: auto;
+            }
+
+            .controls .grow {
+                flex-basis: 100%;
+            }
+
+            .controls .counter {
+                margin-left: 0;
+            }
+
+            .kpi-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+
+            .kpi {
+                padding: 14px 14px 12px;
+            }
+
+            .kpi-value {
+                font-size: 26px;
+            }
+
+            .score {
+                width: 58px;
+                height: 58px;
+            }
+
+            .score b {
+                font-size: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="page-head">
+        <div>
+            <h1>Мои оценки</h1>
+            <div class="subtitle">Личные оценки Кинопоиска и прогноз для списка «Буду смотреть»</div>
+            <div class="sync-status" id="syncStatus">Загружаю данные…</div>
+        </div>
+        <div class="head-actions">
+            <a class="btn btn-light" href="index.html">← К фильмам</a>
+            <button type="button" class="theme-toggle" data-theme-toggle aria-label="Включить тёмную тему" aria-pressed="false" title="Тёмная тема"><span data-theme-icon aria-hidden="true">🌙</span></button>
+            <button type="button" class="btn btn-light" id="snapshotImportBtn" onclick="openSnapshotImport()" title="Загрузить снимок Кинопоиска (kinoshny-snapshot.json) с компьютера">📱 Импорт снимка</button>
+            <button type="button" class="btn btn-light" id="snapshotExportBtn" onclick="exportSnapshot()" title="Сохранить текущие данные в kinoshny-snapshot.json">💾 Экспорт снимка</button>
+            <button type="button" class="btn btn-light" data-install-app onclick="KinoPWA.install()" hidden title="Установить приложение на телефон или компьютер">📲 Установить</button>
+            <button type="button" class="btn btn-light" id="syncNowBtn" onclick="syncNow()" style="display:none" title="Запустить синхронизацию с Кинопоиском на локальном сервере">☁ Синхронизировать</button>
+            <button type="button" class="btn btn-primary" id="reloadBtn" onclick="reloadAll()" title="Перечитать ratings-data.js и films-data.js или сохранённый снимок Кинопоиска.">🔄 Обновить</button>
+        </div>
+    </div>
+
+    <input type="file" id="snapshotFile" accept=".json,application/json" onchange="importSnapshotFile(event)" style="display:none">
+
+    <div class="kpi-grid" id="kpiGrid"></div>
+
+    <div class="tabs" role="tablist" aria-label="Разделы страницы оценок">
+        <button type="button" class="tab-btn active" role="tab" id="tabBtn-forecast" data-tab="forecast" aria-selected="true" aria-controls="tab-forecast" tabindex="0" onclick="switchTab('forecast')">🔮 Прогноз для «Буду смотреть»</button>
+        <button type="button" class="tab-btn" role="tab" id="tabBtn-ratings" data-tab="ratings" aria-selected="false" aria-controls="tab-ratings" tabindex="-1" onclick="switchTab('ratings')">⭐ Мои оценки</button>
+        <button type="button" class="tab-btn" role="tab" id="tabBtn-stats" data-tab="stats" aria-selected="false" aria-controls="tab-stats" tabindex="-1" onclick="switchTab('stats')">📊 Статистика</button>
+    </div>
+
+    <section class="tab-panel active" role="tabpanel" id="tab-forecast" aria-labelledby="tabBtn-forecast" tabindex="0">
+        <div class="summary-strip" id="forecastSummary"></div>
+        <details class="method">
+            <summary>Как считается прогноз</summary>
+            <p>
+                За основу берётся ваша средняя оценка с учётом свежести: недавние оценки весят больше,
+                вес плавно снижается с возрастом (полураспад около 5 лет). К ней добавляются поправки
+                по жанрам (самый сильный сигнал), режиссёру, десятилетию выхода и рейтингу Кинопоиска —
+                он сравнивается с вашими оценками через взвешенную линейную регрессию. Редкие жанры и
+                режиссёры «притягиваются» к средней, чтобы один случайный фильм не искажал
+                прогноз. Шанс «8+» — вероятность по вашему историческому разбросу оценок.
+            </p>
+            <p>
+                Точность проверяется на ваших же оценках: модель обучается на 4/5 из них и предсказывает
+                оставшуюся пятую. MAE — средняя ошибка в баллах, «в ±1» — доля прогнозов, попавших
+                в один балл от фактической оценки. «Похоже на» — оценённые вами фильмы с оценкой 8+
+                из «Буду смотреть»: совпадение жанров и режиссёра, близость года и рейтинга Кинопоиска.
+            </p>
+        </details>
+        <div class="controls">
+            <input type="search" class="grow" id="fcSearch" placeholder="Поиск по названию или режиссёру" aria-label="Поиск по прогнозу" oninput="scheduleForecastRender()">
+            <select id="fcGenre" aria-label="Жанр" onchange="renderForecast()">
+                <option value="">Все жанры</option>
+            </select>
+            <select id="fcSort" aria-label="Сортировка прогноза" onchange="renderForecast()">
+                <option value="pred-desc">Сначала самые ожидаемые</option>
+                <option value="pred-asc">Сначала самые сомнительные</option>
+                <option value="year-desc">Год: новые</option>
+                <option value="year-asc">Год: старые</option>
+                <option value="kp-desc">Рейтинг Кинопоиска</option>
+                <option value="name">По названию</option>
+            </select>
+            <select id="fcMin" aria-label="Минимальный прогноз" onchange="renderForecast()">
+                <option value="0">Любой прогноз</option>
+                <option value="7">Прогноз 7+</option>
+                <option value="8">Прогноз 8+</option>
+                <option value="9">Прогноз 9+</option>
+            </select>
+            <span class="counter" id="fcCounter"></span>
+        </div>
+        <div class="forecast-list" id="forecastList"></div>
+        <div class="more-wrap" id="fcMoreWrap"></div>
+    </section>
+
+    <section class="tab-panel" role="tabpanel" id="tab-ratings" aria-labelledby="tabBtn-ratings" tabindex="0" hidden>
+        <div class="controls">
+            <input type="search" class="grow" id="rtSearch" placeholder="Поиск по названию, режиссёру или жанру" aria-label="Поиск по оценкам" oninput="scheduleRatingsRender()">
+            <select id="rtRating" aria-label="Оценка" onchange="renderRatingsList()">
+                <option value="">Любая оценка</option>
+                <option value="10">10</option>
+                <option value="9">9</option>
+                <option value="8">8</option>
+                <option value="7">7</option>
+                <option value="6">6</option>
+                <option value="5">5</option>
+                <option value="low">4 и ниже</option>
+            </select>
+            <select id="rtGenre" aria-label="Жанр" onchange="renderRatingsList()">
+                <option value="">Все жанры</option>
+            </select>
+            <select id="rtSort" aria-label="Сортировка оценок" onchange="renderRatingsList()">
+                <option value="date-desc">Сначала новые</option>
+                <option value="date-asc">Сначала старые</option>
+                <option value="rating-desc">Оценка: по убыванию</option>
+                <option value="rating-asc">Оценка: по возрастанию</option>
+                <option value="name">По названию</option>
+                <option value="year-desc">Год: новые</option>
+            </select>
+            <span class="counter" id="rtCounter"></span>
+        </div>
+        <div class="rated-list" id="ratingsList"></div>
+        <div class="more-wrap" id="rtMoreWrap"></div>
+    </section>
+
+    <section class="tab-panel" role="tabpanel" id="tab-stats" aria-labelledby="tabBtn-stats" tabindex="0" hidden>
+        <div class="stats-grid">
+            <div class="card card-wide">
+                <h2>Точность прогноза</h2>
+                <div class="card-hint">Проверка на ваших оценках: модель учится на 4/5 из них и предсказывает оставшуюся пятую</div>
+                <div id="accuracyStats"></div>
+            </div>
+            <div class="card">
+                <h2>Распределение оценок</h2>
+                <div class="card-hint">Сколько раз вы поставили каждую оценку</div>
+                <div id="distChart"></div>
+            </div>
+            <div class="card">
+                <h2>Жанры</h2>
+                <div class="card-hint">Средняя оценка и число фильмов (от 4 оценок)</div>
+                <div class="rank-list" id="genreStats"></div>
+            </div>
+            <div class="card">
+                <h2>Режиссёры</h2>
+                <div class="card-hint">Кого вы оцениваете выше всего (от 3 фильмов)</div>
+                <div class="rank-list" id="directorStats"></div>
+            </div>
+            <div class="card">
+                <h2>Десятилетия</h2>
+                <div class="card-hint">Средняя оценка по десятилетиям выхода</div>
+                <div class="rank-list" id="decadeStats"></div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script src="utils.js"></script>
+<script src="logic/core.js"></script>
+<script src="logic/forecast.js"></script>
+<script src="logic/snapshot.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/server-client.js"></script>
+<script src="js/snapshot-store.js"></script>
+<script src="js/data-source.js"></script>
+<script src="js/snapshot-ui.js"></script>
+<script src="js/pwa.js"></script>
+<script src="js/ratings-page.js"></script>
+</body>
+</html>

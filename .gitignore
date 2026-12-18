@@ -1,0 +1,24 @@
+# Личные данные и результаты синхронизации — не публиковать.
+films-data.js
+ratings-data.js
+kinoshny-snapshot.json
+backups/
+
+# Профиль браузера с cookies, логи и настройки синхронизации.
+sync/profile/
+sync/node_modules/
+sync/debug/
+sync/*-cache.json
+sync/last-change.json
+sync/*-last-change.json
+sync/config.json
+sync/config-secret.json
+sync/*.log
+sync/last-run.json
+
+# Локальные временные файлы.
+*.tmp
+*.bak
+node_modules/
+.DS_Store
+Thumbs.db

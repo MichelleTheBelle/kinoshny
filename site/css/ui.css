@@ -1,0 +1,314 @@
+/* Общие темы, фокус, тосты и переключатель темы для всех страниц. */
+
+:root {
+    color-scheme: light;
+
+    --page-bg: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    --surface: #ffffff;
+    --surface-soft: #f7f8fc;
+    --surface-muted: #f1f3f5;
+    --surface-hover: #e9ecef;
+    --surface-input: #ffffff;
+    --surface-chip: #f0f2fa;
+    --surface-chip-strong: #e7ecff;
+    --surface-country: #e6f7f1;
+    --surface-menu-hover: #f1f3f5;
+    --card-bg: #ffffff;
+    --kpi-bg: #f7f8fc;
+    --track-bg: #f0f2fa;
+    --row-hover-bg: #fafbff;
+
+    --border: #ebedf5;
+    --border-soft: #f0f1f7;
+    --border-strong: #dee2e6;
+    --border-input: #dddddd;
+    --border-input-soft: #e3e6f0;
+
+    --text: #2d3142;
+    --text-strong: #3b4370;
+    --text-muted: #6b7190;
+    --text-faint: #8a90a6;
+    --text-soft: #7b8194;
+
+    --accent: #667eea;
+    --accent-strong: #5a67d8;
+    --accent-deep: #4c56c4;
+    --accent-soft: #f0f2fa;
+    --accent-soft-hover: #e2e6f5;
+    --accent-chip-text: #5568d3;
+    --link: #5a67d8;
+    --focus-ring: #3b5bdb;
+    --title-gradient: linear-gradient(135deg, #5a67d8, #8b5cf6);
+
+    --success: #2f9e44;
+    --success-bg: #e6f7ec;
+    --success-text: #2b8a3e;
+    --danger: #d6336c;
+    --danger-bg: #fdecef;
+    --danger-text: #c2255c;
+    --warning-text: #a66b00;
+    --kp-text: #b07d00;
+    --country-text: #0b7285;
+
+    --shadow-card: 0 20px 60px rgba(0, 0, 0, 0.3);
+    --shadow-menu: 0 12px 30px rgba(0, 0, 0, 0.16);
+    --shadow-tab: 0 3px 10px rgba(45, 49, 66, 0.12);
+    --shadow-hover: 0 6px 20px rgba(90, 103, 216, 0.1);
+
+    --toast-bg: #232842;
+    --toast-text: #f4f6ff;
+    --toast-border: rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --page-bg: linear-gradient(135deg, #181b30 0%, #2a1d3d 100%);
+    --surface: #1e2135;
+    --surface-soft: #23263d;
+    --surface-muted: #262a42;
+    --surface-hover: #2e324e;
+    --surface-input: #171a2c;
+    --surface-chip: #2a2e48;
+    --surface-chip-strong: #2d3357;
+    --surface-country: #1f3838;
+    --surface-menu-hover: #2b2f4a;
+    --card-bg: #1e2135;
+    --kpi-bg: #23263d;
+    --track-bg: #2a2e48;
+    --row-hover-bg: #252943;
+
+    --border: #30344e;
+    --border-soft: #2c3048;
+    --border-strong: #3c425f;
+    --border-input: #3a3f5c;
+    --border-input-soft: #383d59;
+
+    --text: #e8eaf6;
+    --text-strong: #f0f2ff;
+    --text-muted: #aeb4d0;
+    --text-faint: #8f96b5;
+    --text-soft: #9da4c2;
+
+    --accent: #8b95ff;
+    --accent-strong: #9aa4ff;
+    --accent-deep: #c0c7ff;
+    --accent-soft: #2d3357;
+    --accent-soft-hover: #363d68;
+    --accent-chip-text: #b6beff;
+    --link: #aab4ff;
+    --focus-ring: #a5b4fc;
+    --title-gradient: linear-gradient(135deg, #9aa4ff, #c8a2ff);
+
+    --success: #69db7c;
+    --success-bg: #1f3a34;
+    --success-text: #8ce99a;
+    --danger: #ff8787;
+    --danger-bg: #432332;
+    --danger-text: #ffa8b8;
+    --warning-text: #ffd43b;
+    --kp-text: #ffd43b;
+    --country-text: #66d9e8;
+
+    --shadow-card: 0 20px 60px rgba(0, 0, 0, 0.55);
+    --shadow-menu: 0 12px 30px rgba(0, 0, 0, 0.45);
+    --shadow-tab: 0 3px 10px rgba(0, 0, 0, 0.35);
+    --shadow-hover: 0 6px 20px rgba(0, 0, 0, 0.35);
+
+    --toast-bg: #2e3352;
+    --toast-text: #f2f4ff;
+    --toast-border: rgba(255, 255, 255, 0.14);
+}
+
+::placeholder {
+    color: var(--text-faint);
+    opacity: 1;
+}
+
+/* Заметный фокус для клавиатуры на всех интерактивных элементах. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+a:focus:not(:focus-visible),
+button:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible),
+summary:focus:not(:focus-visible),
+[tabindex]:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.tabs .tab-btn:focus-visible {
+    outline-offset: -2px;
+}
+
+/* Переключатель темы. */
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.theme-toggle:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+    transform: translateY(-1px);
+}
+
+.theme-toggle span {
+    display: block;
+    line-height: 1;
+}
+
+/* Тосты вместо alert(). */
+.toast-region {
+    position: fixed;
+    z-index: 1000;
+    right: 18px;
+    bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    width: min(420px, calc(100vw - 36px));
+    pointer-events: none;
+}
+
+.toast {
+    --toast-accent: var(--accent);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 10px 12px 14px;
+    border: 1px solid var(--toast-border);
+    border-left: 4px solid var(--toast-accent);
+    border-radius: 12px;
+    background: var(--toast-bg);
+    color: var(--toast-text);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+    font-family: Segoe UI, Tahoma, Geneva, Verdana, sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+    pointer-events: auto;
+    animation: toast-in 0.22s ease-out;
+}
+
+.toast--success {
+    --toast-accent: #51cf66;
+}
+
+.toast--warning {
+    --toast-accent: #ffd43b;
+}
+
+.toast--error {
+    --toast-accent: #ff6b6b;
+}
+
+.toast--leaving {
+    animation: toast-out 0.18s ease-in forwards;
+}
+
+.toast-icon {
+    flex: none;
+    font-size: 16px;
+    line-height: 1.35;
+}
+
+.toast-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.toast-close {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 18px;
+    line-height: 1;
+    opacity: 0.7;
+    cursor: pointer;
+}
+
+.toast-close:hover {
+    background: rgba(255, 255, 255, 0.14);
+    opacity: 1;
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes toast-out {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+}
+
+@media (max-width: 560px) {
+    .toast-region {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        width: auto;
+        align-items: stretch;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast,
+    .toast--leaving {
+        animation: none;
+    }
+
+    .toast--leaving {
+        opacity: 0;
+    }
+
+    .theme-toggle:hover {
+        transform: none;
+    }
+}
