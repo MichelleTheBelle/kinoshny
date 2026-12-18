@@ -468,6 +468,12 @@ function describeSync(result) {
         if (result && result.reason === 'empty') {
             return 'Список «Буду смотреть» пуст — данные не применены.';
         }
+        if (films.length > 0) {
+            if (result && result.reason === 'server-offline') {
+                return `Показаны сохранённые фильмы из браузера (${films.length}). Локальный сервер не запущен — запустите server.cmd и нажмите «Обновить».`;
+            }
+            return `Показаны сохранённые фильмы из браузера (${films.length}). Свежие данные не загружены — импортируйте снимок Кинопоиска (.json) или запустите синхронизацию на компьютере.`;
+        }
         return 'Данных «Буду смотреть» пока нет. Импортируйте снимок Кинопоиска (.json) или запустите синхронизацию на компьютере.';
     }
 
@@ -498,9 +504,9 @@ function mergeWatchlist(list, meta = {}) {
 // Применяет список из «Буду смотреть» (файл или снимок) к локальному списку:
 // новые фильмы добавляются, исчезнувшие убираются только при полной синхронизации,
 // ручные и удалённые пользователем фильмы сохраняются.
-function applyWatchlist(data, source = 'legacy', savedAt = '') {
+function applyWatchlist(data, source = 'legacy', savedAt = '', missingReason = 'missing') {
     if (!data || !Array.isArray(data.films)) {
-        return { found: false, reason: 'missing', data, source, savedAt };
+        return { found: false, reason: missingReason, data, source, savedAt };
     }
 
     if (data.films.length === 0) {
@@ -519,7 +525,7 @@ async function loadWatchlist() {
 
     try {
         const loaded = await window.KinoDataSource.loadWatchlist();
-        return applyWatchlist(loaded.payload, loaded.source, loaded.savedAt);
+        return applyWatchlist(loaded.payload, loaded.source, loaded.savedAt, loaded.reason);
     } catch (error) {
         showToast('Не удалось прочитать данные: ' + error.message, 'error');
         return { found: false, reason: 'error', source: 'none' };
@@ -530,7 +536,7 @@ async function refreshWatchlist() {
     updateSyncStatus('Читаю данные…');
 
     const result = await loadWatchlist();
-    updateSyncStatus(describeSync(result), !result.found && result.reason !== 'empty');
+    updateSyncStatus(describeSync(result), !result.found && result.reason !== 'empty' && films.length === 0);
 }
 
 // Снимок, импортированный из файла, применяется сразу, без перезагрузки.
@@ -542,7 +548,7 @@ if (window.KinoSnapshotUI) {
         }
 
         const result = applyWatchlist(snapshot.watchlist, 'snapshot', snapshot.exportedAt || '');
-        updateSyncStatus(describeSync(result), !result.found);
+        updateSyncStatus(describeSync(result), !result.found && result.reason !== 'empty' && films.length === 0);
     });
 }
 

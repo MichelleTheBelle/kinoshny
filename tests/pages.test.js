@@ -100,6 +100,16 @@ test('alert() заменён на тосты, поиск на странице �
     assert.equal(/id="(?:fcSearch|rtSearch)"[^>]*oninput="render/.test(ratingsHtml), false);
 });
 
+test('список фильмов не считается пустым, если показаны сохранённые в браузере фильмы', () => {
+    const filmsPage = read('js/films-page.js');
+
+    assert.match(filmsPage, /films\.length > 0/);
+    assert.match(filmsPage, /Показаны сохранённые фильмы из браузера/);
+    assert.match(filmsPage, /server-offline/);
+    assert.match(filmsPage, /server\.cmd/);
+    assert.match(filmsPage, /films\.length === 0/);
+});
+
 test('вкладки на странице оценок размечены ARIA-атрибутами и доступны с клавиатуры', () => {
     const html = read('ratings.html');
 

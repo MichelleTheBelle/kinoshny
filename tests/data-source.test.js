@@ -164,6 +164,41 @@ test('битые данные от loadScript и сбой store не ломаю�
     assert.equal(result.ratings.payload, null);
 });
 
+test('причина отсутствия данных: локальный сервер не запущен или статический хостинг', async () => {
+    const offline = dataSourceModule.createDataSource({
+        protocol: 'http:',
+        serverAvailable: false,
+        hostname: '127.0.0.1',
+        store: createSnapshotStore(null),
+        loadScript() { return null; }
+    });
+    const offlineWatchlist = await offline.loadWatchlist();
+    assert.equal(offlineWatchlist.payload, null);
+    assert.equal(offlineWatchlist.reason, 'server-offline');
+
+    const staticSite = dataSourceModule.createDataSource({
+        protocol: 'https:',
+        serverAvailable: false,
+        hostname: 'michellethebelle.github.io',
+        store: createSnapshotStore(null),
+        loadScript() { return null; }
+    });
+    const staticWatchlist = await staticSite.loadWatchlist();
+    assert.equal(staticWatchlist.payload, null);
+    assert.equal(staticWatchlist.reason, 'missing');
+
+    const emptyServer = dataSourceModule.createDataSource({
+        protocol: 'http:',
+        serverAvailable: true,
+        hostname: 'localhost',
+        store: createSnapshotStore(null),
+        loadScript() { return null; }
+    });
+    const emptyWatchlist = await emptyServer.loadWatchlist();
+    assert.equal(emptyWatchlist.payload, null);
+    assert.equal(emptyWatchlist.reason, 'missing');
+});
+
 test('isLocalServer спрашивает KinoServer один раз и кеширует ответ', async () => {
     let calls = 0;
     const client = {

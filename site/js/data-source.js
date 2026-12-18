@@ -72,8 +72,15 @@
         const win = deps.window || root;
         const doc = deps.document || (win && win.document);
         const protocol = deps.protocol || (win && win.location && win.location.protocol) || '';
+        const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
         let serverPromise = null;
+
+        function isLocalHttpOrigin() {
+            if (!/^https?:$/.test(protocol)) return false;
+            const hostname = deps.hostname || (win && win.location && win.location.hostname) || '';
+            return LOCAL_HOSTS.has(String(hostname).toLowerCase());
+        }
 
         function getStore() {
             if (deps.store !== undefined) return deps.store;
@@ -151,12 +158,15 @@
         }
 
         async function loadSection(section) {
+            const localHttp = isLocalHttpOrigin();
             const filesFirst = protocol === 'file:' || await isLocalServer();
 
             if (filesFirst) {
                 const legacy = await loadLegacy(section);
                 if (legacy) return { payload: legacy, source: 'legacy', savedAt: '' };
-                return (await fromSnapshot(section)) || { payload: null, source: 'none', savedAt: '' };
+                const snapshot = await fromSnapshot(section);
+                if (snapshot) return snapshot;
+                return { payload: null, source: 'none', savedAt: '', reason: 'missing' };
             }
 
             const snapshot = await fromSnapshot(section);
@@ -165,7 +175,14 @@
             const legacy = await loadLegacy(section);
             if (legacy) return { payload: legacy, source: 'legacy', savedAt: '' };
 
-            return { payload: null, source: 'none', savedAt: '' };
+            // Локальная страница без ответа /api/status — скорее всего сервер
+            // просто не запущен; на статическом хостинге это обычное отсутствие данных.
+            return {
+                payload: null,
+                source: 'none',
+                savedAt: '',
+                reason: localHttp ? 'server-offline' : 'missing'
+            };
         }
 
         async function loadAll() {
