@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Сбор данных с Кинопоиска — Киношный</title>
+    <link rel="stylesheet" href="collector.css">
+</head>
+<body>
+<main class="collector">
+    <header class="top">
+        <div class="brand">
+            <img src="icons/icon-48.png" alt="" width="44" height="44">
+            <div>
+                <h1>Сбор данных с Кинопоиска</h1>
+                <p id="mode-label" class="sub"></p>
+            </div>
+        </div>
+        <a class="site-link" href="https://michellethebelle.github.io/kinoshny/" target="_blank" rel="noreferrer">Сайт «Киношный»</a>
+    </header>
+
+    <section class="card progress-card" aria-live="polite">
+        <div class="progress-head">
+            <h2 id="stage-title">Подготовка…</h2>
+            <span id="progress-counter" class="counter"></span>
+        </div>
+        <div id="progress-bar" class="bar" role="progressbar" aria-label="Ход сбора" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="progress-fill" class="bar-fill"></div>
+        </div>
+        <p id="stage-message" class="muted stage-message">Открываю Кинопоиск…</p>
+        <div class="chips">
+            <span id="chip-watchlist" class="chip">Буду смотреть: —</span>
+            <span id="chip-ratings" class="chip">Оценки: —</span>
+            <span id="chip-details" class="chip">Детали: —</span>
+        </div>
+    </section>
+
+    <section id="result-card" class="card result-card" hidden aria-live="polite">
+        <h2 id="result-title"></h2>
+        <p id="result-message" class="result-message"></p>
+        <ul id="result-stats" class="result-stats"></ul>
+        <ul id="result-warnings" class="warnings" hidden></ul>
+        <div class="result-actions">
+            <button id="btn-download" class="btn btn-primary" type="button" hidden>Скачать kinoshny-snapshot.json</button>
+            <button id="btn-retry" class="btn" type="button">Собрать заново</button>
+            <a class="btn btn-secondary" href="https://michellethebelle.github.io/kinoshny/" target="_blank" rel="noreferrer">Открыть сайт «Киношный»</a>
+        </div>
+    </section>
+
+    <section class="card controls-card">
+        <button id="btn-cancel" class="btn btn-danger" type="button">Отменить сбор</button>
+        <a class="btn btn-secondary" href="https://www.kinopoisk.ru/" target="_blank" rel="noreferrer">Открыть Кинопоиск</a>
+        <span id="controls-hint" class="hint-inline">Не закрывайте вкладку до завершения сбора — иначе сбор прервётся.</span>
+    </section>
+
+    <section class="card log-card">
+        <h2>Ход сбора</h2>
+        <ol id="log" class="log" aria-live="off"></ol>
+    </section>
+</main>
+<script src="lib/snapshot.js"></script>
+<script src="lib/net.js"></script>
+<script src="lib/kinopoisk.js"></script>
+<script src="lib/storage.js"></script>
+<script src="lib/browser-deps.js"></script>
+<script src="lib/collector-core.js"></script>
+<script src="lib/download.js"></script>
+<script src="collector.js"></script>
+</body>
+</html>

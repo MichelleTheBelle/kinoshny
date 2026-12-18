@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Киношный</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<main class="popup">
+    <header class="head">
+        <img src="icons/icon-48.png" alt="" width="40" height="40">
+        <div>
+            <h1>Киношный</h1>
+            <p class="sub">Сбор «Буду смотреть» и оценок Кинопоиска</p>
+        </div>
+    </header>
+
+    <section class="card" aria-live="polite">
+        <h2>Последний снимок</h2>
+        <p id="snapshot-empty" class="muted">Снимков ещё нет. Запустите сбор — он откроется в отдельной вкладке.</p>
+        <div id="snapshot-info" hidden>
+            <p id="snapshot-date" class="snapshot-date"></p>
+            <ul id="snapshot-stats" class="stats"></ul>
+            <p id="snapshot-flags" class="muted small" hidden></p>
+        </div>
+    </section>
+
+    <section id="run-card" class="card card-warn" hidden aria-live="polite">
+        <h2>Последний запуск</h2>
+        <p id="run-message" class="run-message"></p>
+    </section>
+
+    <section id="job-card" class="card card-active" hidden aria-live="polite">
+        <h2>Сбор уже идёт</h2>
+        <p id="job-message" class="muted"></p>
+        <button id="btn-focus" class="btn btn-primary" type="button">Перейти к сбору</button>
+    </section>
+
+    <section class="actions" aria-label="Запуск сбора">
+        <button id="btn-all" class="btn btn-primary" type="button">Собрать всё</button>
+        <button id="btn-watchlist" class="btn" type="button">Только «Буду смотреть»</button>
+        <button id="btn-ratings" class="btn" type="button">Только оценки</button>
+        <button id="btn-download" class="btn btn-secondary" type="button" hidden>Скачать последний снимок</button>
+    </section>
+
+    <p class="hint">Перед сбором войдите в аккаунт Кинопоиска в этом браузере. Сбор идёт в отдельной вкладке и продолжится, даже если закрыть это окно. Расширение обращается только к kinopoisk.ru и ничего никуда не отправляет.</p>
+
+    <footer class="foot">
+        <a id="site-link" href="https://michellethebelle.github.io/kinoshny/" target="_blank" rel="noreferrer">Открыть сайт «Киношный»</a>
+        <span id="status-line" class="status-line" role="status"></span>
+    </footer>
+</main>
+<script src="lib/snapshot.js"></script>
+<script src="lib/storage.js"></script>
+<script src="lib/download.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
