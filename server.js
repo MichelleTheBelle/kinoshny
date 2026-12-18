@@ -644,12 +644,6 @@ function createKinoServer(options = {}) {
             return;
         }
 
-        if (pathname === '/index.html') {
-            res.writeHead(302, { Location: '/' });
-            res.end();
-            return;
-        }
-
         if (pathname === '/favicon.ico') {
             res.writeHead(204, { 'Cache-Control': 'no-store' });
             res.end();

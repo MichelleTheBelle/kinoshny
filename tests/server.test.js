@@ -127,6 +127,7 @@ test('статика: страницы, скрипты и данные отда�
 
         for (const [route, expected] of [
             ['/films', /Фильмы/],
+            ['/index.html', /Фильмы/],
             ['/ratings', /Оценки/],
             ['/ratings.html', /Оценки/],
             ['/extension', /Расширение/],
@@ -191,8 +192,8 @@ test('статика: страницы, скрипты и данные отда�
         }
 
         const redirect = await fetch(`http://127.0.0.1:${port}/index.html`, { redirect: 'manual' });
-        assert.equal(redirect.status, 302);
-        assert.equal(redirect.headers.get('location'), '/');
+        assert.equal(redirect.status, 200, 'index.html должен отдаваться напрямую: редирект ломает навигацию из service worker');
+        assert.equal(redirect.headers.get('location'), null);
 
         const favicon = await fetch(`http://127.0.0.1:${port}/favicon.ico`);
         assert.equal(favicon.status, 204);
