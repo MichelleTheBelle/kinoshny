@@ -35,9 +35,10 @@ const DATA_FILES = new Set(['films-data.js', 'ratings-data.js']);
 const STATIC_ROUTES = new Map([
     ['/', 'index.html'],
     ['/films', 'index.html'],
-    ['/ratings', 'ratings.html']
+    ['/ratings', 'ratings.html'],
+    ['/extension', 'extension.html']
 ]);
-const STATIC_FILE_RE = /^\/(?:index\.html|ratings\.html|manifest\.webmanifest|sw\.js|utils\.js|logic\/[a-z0-9-]+\.js|js\/[a-z0-9-]+\.js|css\/[a-z0-9-]+\.css|icons\/[a-z0-9-]+\.(?:svg|png))$/;
+const STATIC_FILE_RE = /^\/(?:index\.html|ratings\.html|extension\.html|manifest\.webmanifest|sw\.js|utils\.js|logic\/[a-z0-9-]+\.js|js\/[a-z0-9-]+\.js|css\/[a-z0-9-]+\.css|icons\/[a-z0-9-]+\.(?:svg|png)|downloads\/kinoshny-extension\.zip)$/;
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -48,7 +49,8 @@ const MIME_TYPES = {
     '.txt': 'text/plain; charset=utf-8',
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
-    '.ico': 'image/x-icon'
+    '.ico': 'image/x-icon',
+    '.zip': 'application/zip'
 };
 
 class HttpError extends Error {

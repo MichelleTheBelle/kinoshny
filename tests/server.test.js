@@ -16,10 +16,13 @@ function makeEnv() {
     fs.mkdirSync(path.join(siteDir, 'js'), { recursive: true });
     fs.mkdirSync(path.join(siteDir, 'css'), { recursive: true });
     fs.mkdirSync(path.join(siteDir, 'icons'), { recursive: true });
+    fs.mkdirSync(path.join(siteDir, 'downloads'), { recursive: true });
     fs.mkdirSync(syncDir, { recursive: true });
 
     fs.writeFileSync(path.join(siteDir, 'index.html'), '<!doctype html><title>Фильмы</title>');
     fs.writeFileSync(path.join(siteDir, 'ratings.html'), '<!doctype html><title>Оценки</title>');
+    fs.writeFileSync(path.join(siteDir, 'extension.html'), '<!doctype html><title>Расширение</title>');
+    fs.writeFileSync(path.join(siteDir, 'downloads', 'kinoshny-extension.zip'), 'PK-test-archive');
     fs.writeFileSync(path.join(siteDir, 'manifest.webmanifest'), '{"name":"Киношный"}');
     fs.writeFileSync(path.join(siteDir, 'sw.js'), '// service worker');
     fs.writeFileSync(path.join(siteDir, 'logic', 'core.js'), '// core');
@@ -126,6 +129,9 @@ test('статика: страницы, скрипты и данные отда�
             ['/films', /Фильмы/],
             ['/ratings', /Оценки/],
             ['/ratings.html', /Оценки/],
+            ['/extension', /Расширение/],
+            ['/extension.html', /Расширение/],
+            ['/downloads/kinoshny-extension.zip', /PK-test-archive/],
             ['/manifest.webmanifest', /Киношный/],
             ['/sw.js', /service worker/],
             ['/logic/core.js', /\/\/ core/],
@@ -152,6 +158,10 @@ test('статика: страницы, скрипты и данные отда�
         const cssType = await fetch(`http://127.0.0.1:${port}/css/ui.css`);
         assert.match(cssType.headers.get('content-type'), /text\/css/);
 
+        const zipType = await fetch(`http://127.0.0.1:${port}/downloads/kinoshny-extension.zip`);
+        assert.match(zipType.headers.get('content-type'), /application\/zip/);
+        assert.equal(zipType.headers.get('x-content-type-options'), 'nosniff');
+
         // Всё, чего нет в белом списке, недоступно.
         for (const blocked of [
             '/sync/config.json',
@@ -170,6 +180,9 @@ test('статика: страницы, скрипты и данные отда�
             '/logic/secret.js',
             '/icons/missing.png',
             '/icons/../sync/config.json',
+            '/downloads/other.zip',
+            '/downloads/../server.js',
+            '/downloads/kinoshny-extension.zip/extra',
             '/parser',
             '/Парсер.html'
         ]) {

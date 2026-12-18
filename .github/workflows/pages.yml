@@ -29,6 +29,9 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Build extension archive
+        run: node scripts/build-extension-zip.js
+
       - name: Upload public site
         uses: actions/upload-pages-artifact@v3
         with:

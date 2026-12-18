@@ -7,6 +7,7 @@
     "start": "node server.js",
     "test": "node --test tests/",
     "backup": "node sync/backup.js",
-    "sync": "node sync/daily.js --headless"
+    "sync": "node sync/daily.js --headless",
+    "build:extension": "node scripts/build-extension-zip.js"
   }
 }

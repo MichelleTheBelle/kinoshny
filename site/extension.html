@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Установить расширение — Киношный</title>
+    <meta name="theme-color" content="#667eea">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="stylesheet" href="css/ui.css">
+    <script src="js/theme.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 24px 16px;
+            min-height: 100vh;
+            font-family: Segoe UI, Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--page-bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            padding: 30px 36px 26px;
+            border-radius: 22px;
+            background: var(--surface);
+            box-shadow: var(--shadow-card);
+        }
+
+        .top-nav {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .top-nav a {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent-deep);
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background 0.2s, transform 0.2s;
+        }
+
+        .top-nav a:hover {
+            background: var(--accent-soft-hover);
+            transform: translateY(-1px);
+        }
+
+        .hero {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 22px;
+        }
+
+        .hero-icon {
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 86px;
+            height: 86px;
+            border-radius: 24px;
+            background: var(--accent-soft);
+            font-size: 46px;
+            line-height: 1;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            color: var(--accent);
+            font-size: 30px;
+            line-height: 1.15;
+        }
+
+        .lead {
+            margin: 0;
+            color: var(--text-muted);
+            font-size: 15px;
+            line-height: 1.55;
+        }
+
+        h2 {
+            margin: 0 0 12px;
+            color: var(--text-strong);
+            font-size: 19px;
+            line-height: 1.3;
+        }
+
+        code {
+            padding: 1px 6px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--surface-muted);
+            color: var(--text);
+            font-family: Consolas, Monaco, 'Courier New', monospace;
+            font-size: 0.92em;
+            overflow-wrap: anywhere;
+        }
+
+        .download-card {
+            margin-bottom: 18px;
+            padding: 22px 24px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: linear-gradient(135deg, var(--accent-soft), var(--surface-soft));
+        }
+
+        .download-card p {
+            margin: 0 0 14px;
+            color: var(--text-muted);
+            line-height: 1.55;
+        }
+
+        .download-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 18px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.25;
+            text-align: center;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.2s, border-color 0.2s, transform 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .btn-primary {
+            background: var(--accent-deep);
+            color: var(--surface);
+        }
+
+        .btn-primary:hover {
+            background: var(--accent);
+        }
+
+        .btn-secondary {
+            border-color: var(--border-input);
+            background: var(--surface);
+            color: var(--text-strong);
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--accent);
+            background: var(--surface-soft);
+        }
+
+        .fine {
+            margin: 12px 0 0 !important;
+            color: var(--text-soft) !important;
+            font-size: 12.5px;
+            line-height: 1.5 !important;
+        }
+
+        .card {
+            margin-bottom: 18px;
+            padding: 20px 24px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--surface-soft);
+        }
+
+        .steps {
+            display: grid;
+            gap: 12px;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            counter-reset: step;
+        }
+
+        .steps li {
+            position: relative;
+            padding: 14px 16px 14px 54px;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            background: var(--surface);
+            color: var(--text);
+            font-size: 14px;
+            line-height: 1.58;
+        }
+
+        .steps li::before {
+            content: counter(step);
+            counter-increment: step;
+            position: absolute;
+            top: 13px;
+            left: 14px;
+            display: grid;
+            place-items: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 999px;
+            background: var(--accent-soft);
+            color: var(--accent-deep);
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .steps b {
+            color: var(--text-strong);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+
+        .grid .card {
+            margin-bottom: 0;
+        }
+
+        .card ul {
+            display: grid;
+            gap: 7px;
+            margin: 0;
+            padding-left: 20px;
+            color: var(--text-muted);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .card li::marker {
+            color: var(--accent);
+        }
+
+        .foot {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 6px;
+            color: var(--text-soft);
+            font-size: 13px;
+        }
+
+        .foot a {
+            color: var(--link);
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .foot a:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 720px) {
+            body {
+                padding: 10px;
+            }
+
+            .container {
+                padding: 20px 16px 22px;
+                border-radius: 18px;
+            }
+
+            .top-nav {
+                justify-content: flex-start;
+            }
+
+            .hero {
+                align-items: flex-start;
+                gap: 14px;
+            }
+
+            .hero-icon {
+                width: 64px;
+                height: 64px;
+                border-radius: 18px;
+                font-size: 34px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .download-card,
+            .card {
+                padding: 16px;
+            }
+
+            .download-actions .btn {
+                width: 100%;
+            }
+
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            .steps li {
+                padding: 12px 12px 12px 46px;
+            }
+
+            .steps li::before {
+                top: 11px;
+                left: 10px;
+                width: 26px;
+                height: 26px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <nav class="top-nav" aria-label="Навигация по сайту">
+        <a href="index.html">🎬 К фильмам</a>
+        <a href="ratings.html">⭐ Мои оценки</a>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Включить тёмную тему" aria-pressed="false" title="Тёмная тема"><span data-theme-icon aria-hidden="true">🌙</span></button>
+    </nav>
+
+    <header class="hero">
+        <div class="hero-icon" aria-hidden="true">🧩</div>
+        <div>
+            <h1>Расширение для компьютера</h1>
+            <p class="lead">
+                Собирает «Буду смотреть» и личные оценки Кинопоиска в файл
+                <code>kinoshny-snapshot.json</code> прямо под вашей сессией — без Node.js,
+                терминала и папки проекта.
+            </p>
+        </div>
+    </header>
+
+    <section class="download-card" aria-labelledby="download-title">
+        <h2 id="download-title">Скачать и установить</h2>
+        <p>
+            Готовый архив для Edge и Chrome: внутри только файлы расширения, без личных данных.
+            Его можно передавать близким как обычный файл.
+        </p>
+        <div class="download-actions">
+            <a class="btn btn-primary" href="downloads/kinoshny-extension.zip" download="kinoshny-extension.zip">⬇️ Скачать kinoshny-extension.zip</a>
+            <a class="btn btn-secondary" href="index.html">📱 Импорт снимка на сайте</a>
+        </div>
+        <p class="fine">
+            Расширение работает на компьютере в Edge или Chrome. На телефоне оно не устанавливается —
+            там «Киношный» открывается как приложение, а готовый снимок импортируется кнопкой «Импорт снимка».
+        </p>
+    </section>
+
+    <section class="card" aria-labelledby="steps-title">
+        <h2 id="steps-title">Как установить</h2>
+        <ol class="steps">
+            <li>
+                <b>Войдите в Кинопоиск</b> в Edge или Chrome на компьютере. Расширение работает под вашей
+                текущей сессией и не спрашивает пароль.
+            </li>
+            <li>
+                <b>Скачайте архив и распакуйте его</b> в постоянную папку, например
+                <code>Документы\kinoshny-extension</code>. В Windows: правый клик по архиву → «Извлечь всё…».
+                Внутри папки должен лежать <code>manifest.json</code>. Не запускайте расширение прямо из архива
+                и не перемещайте папку после установки — иначе браузер может потерять кэш и последний снимок.
+            </li>
+            <li>
+                <b>Откройте страницу расширений:</b> <code>edge://extensions</code> в Edge или
+                <code>chrome://extensions</code> в Chrome. Включите «Режим разработчика», нажмите
+                «Загрузить распакованное расширение» и выберите папку, в которой лежит <code>manifest.json</code>.
+                Предупреждение браузера о режиме разработчика — это нормально.
+            </li>
+            <li>
+                <b>Запустите сбор:</b> нажмите на иконку «Киношный» на панели браузера (если её не видно —
+                значок пазла рядом с адресной строкой) и выберите «Собрать всё», «Только „Буду смотреть“»
+                или «Только оценки». Откроется отдельная вкладка с прогрессом. Не закрывайте её до завершения.
+            </li>
+            <li>
+                <b>Скачайте снимок и импортируйте его на сайте:</b> в конце сбора нажмите
+                «Скачать kinoshny-snapshot.json», затем откройте страницы фильмов или оценок и нажмите
+                «Импорт снимка». На телефоне просто импортируйте этот же файл.
+            </li>
+        </ol>
+    </section>
+
+    <div class="grid">
+        <section class="card" aria-labelledby="rights-title">
+            <h2 id="rights-title">Доступ и приватность</h2>
+            <ul>
+                <li>Нужны только локальное хранилище браузера и доступ к <code>kinopoisk.ru</code>.</li>
+                <li>Отдельно выдавать разрешения не нужно: Chromium применяет их сам при загрузке папки.</li>
+                <li>Если появилась ошибка доступа к сайту, откройте <code>edge://extensions</code> →
+                    «Сведения» расширения → «Доступ к сайтам» и разрешите <code>kinopoisk.ru</code>.</li>
+                <li>Нет бэкенда, аналитики и сторонних серверов: запросы идут только к Кинопоиску
+                    с вашими cookies.</li>
+            </ul>
+        </section>
+
+        <section class="card" aria-labelledby="help-title">
+            <h2 id="help-title">Если что-то не так</h2>
+            <ul>
+                <li><b>Просит войти или капча:</b> войдите в Кинопоиск в этом же браузере, пройдите проверку
+                    и повторите сбор.</li>
+                <li><b>Закрылась вкладка сбора:</b> сбор прервётся, но последний сохранённый снимок
+                    не изменится.</li>
+                <li><b>Оценки собраны не полностью:</b> расширение не включит их в новый снимок, чтобы
+                    не затереть прежние оценки на сайте.</li>
+                <li><b>Нужен свежий снимок:</b> просто запустите сбор ещё раз — повторы идут быстрее
+                    за счёт кэша жанров и режиссёров.</li>
+            </ul>
+        </section>
+    </div>
+
+    <footer class="foot">
+        <span>Киношный — личный список фильмов и оценок</span>
+        <span><a href="index.html">Буду смотреть</a> · <a href="ratings.html">Оценки и прогноз</a></span>
+    </footer>
+</div>
+<script src="js/ui.js"></script>
+<script src="js/pwa.js"></script>
+</body>
+</html>

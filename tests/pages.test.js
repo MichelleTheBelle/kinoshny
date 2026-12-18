@@ -26,6 +26,8 @@ test('страницы подключают общую тему, тосты, PWA
 test('страницы используют относительные пути и не ссылаются на старые имена файлов', () => {
     assert.match(read('index.html'), /href="ratings\.html"/);
     assert.match(read('ratings.html'), /href="index\.html"/);
+    assert.match(read('index.html'), /href="extension\.html"/);
+    assert.match(read('ratings.html'), /href="extension\.html"/);
 
     for (const page of PAGES) {
         const html = read(page);
@@ -143,7 +145,7 @@ test('PWA: manifest, иконки и service worker согласованы', () 
 
     const sw = read('sw.js');
     for (const asset of [
-        'index.html', 'ratings.html', 'css/ui.css', 'utils.js',
+        'index.html', 'ratings.html', 'extension.html', 'css/ui.css', 'utils.js',
         'logic/core.js', 'logic/films.js', 'logic/forecast.js', 'logic/snapshot.js',
         'js/ui.js', 'js/theme.js', 'js/server-client.js', 'js/snapshot-store.js',
         'js/data-source.js', 'js/snapshot-ui.js', 'js/pwa.js',

@@ -1,11 +1,12 @@
 // Service worker «Киношного»: кэширует публичную статику для работы офлайн.
 // Персональные данные (снимок Кинопоиска) лежат в IndexedDB, а films-data.js /
 // ratings-data.js и /api/ не кэшируются, чтобы не показывать устаревшие данные.
-const CACHE_NAME = 'kinoshny-shell-v1';
+const CACHE_NAME = 'kinoshny-shell-v2';
 const SHELL_ASSETS = [
     './',
     './index.html',
     './ratings.html',
+    './extension.html',
     './manifest.webmanifest',
     './css/ui.css',
     './utils.js',
