@@ -101,9 +101,14 @@
         const expectedTotal = Number.isFinite(declaredTotal) && declaredTotal >= films.length
             ? Math.floor(declaredTotal)
             : films.length;
-        // То же правило, что и при слиянии в logic/films.js: пара нераспознанных
-        // карточек не делает синхронизацию неполной.
-        const complete = value.complete === true || films.length >= expectedTotal - COMPLETE_TOLERANCE;
+        // Явный complete имеет приоритет: partial-снимок нельзя выдавать за полный
+        // из-за допуска на пару нераспознанных карточек. Допуск применяется только
+        // к старым данным без поля complete.
+        const complete = value.complete === true
+            ? true
+            : value.complete === false
+                ? false
+                : films.length >= expectedTotal - COMPLETE_TOLERANCE;
 
         return {
             updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : '',

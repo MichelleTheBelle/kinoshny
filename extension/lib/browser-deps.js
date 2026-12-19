@@ -44,6 +44,8 @@
             buildRatingsPayload: requireFn(extract, 'buildRatingsPayload', 'extract.buildRatingsPayload'),
             buildSnapshot: requireFn(snapshot, 'buildSnapshot', 'snapshot.buildSnapshot'),
             snapshotStats: requireFn(snapshot, 'snapshotStats', 'snapshot.snapshotStats'),
+            isAuthUrl: typeof extract.isAuthUrl === 'function' ? extract.isAuthUrl : () => false,
+            isCaptchaUrl: typeof extract.isCaptchaUrl === 'function' ? extract.isCaptchaUrl : () => false,
             getCache: name => readCache.call(storage, name),
             setCache: (name, value) => writeCache.call(storage, name, value),
             sleep: typeof parts.sleep === 'function' ? parts.sleep : undefined,

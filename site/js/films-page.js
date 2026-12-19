@@ -11,6 +11,21 @@ const selectedCountries = new Set();
 let genreMenuSignature = '';
 let countryMenuSignature = '';
 const FILTER_DEBOUNCE_MS = 150;
+const FILTERS_STORAGE_KEY = 'filmsFilters';
+const FILTER_CONTROLS = {
+    query: 'filterSearch',
+    yearFrom: 'filterYearFrom',
+    yearTo: 'filterYearTo',
+    durationFrom: 'filterDurationFrom',
+    durationTo: 'filterDurationTo',
+    ratingFrom: 'filterRatingFrom',
+    ratingTo: 'filterRatingTo',
+    director: 'filterDirector',
+    yearSort: 'filterYearSort',
+    durationSort: 'filterDurationSort'
+};
+let filtersReady = false;
+let watchlistReady = false;
 
 function showToast(message, type = 'info') {
     if (window.KinoUI) window.KinoUI.toast(message, { type });
@@ -63,6 +78,58 @@ function saveDeletedKeys() {
         localStorage.setItem('deletedFilmKeys', JSON.stringify([...deletedFilmKeys]));
     } catch {
         // localStorage недоступен или переполнен — список удалённых не сохранится
+    }
+}
+
+function readFilterField(id) {
+    const node = document.getElementById(id);
+    return node ? node.value : '';
+}
+
+function saveFilters() {
+    if (!filtersReady) return;
+
+    try {
+        const data = {};
+        for (const [key, id] of Object.entries(FILTER_CONTROLS)) {
+            data[key] = readFilterField(id);
+        }
+        data.genres = [...selectedGenres];
+        data.countries = [...selectedCountries];
+        localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(data));
+    } catch {
+        // localStorage недоступен или переполнен — фильтры просто не запомнятся
+    }
+}
+
+function restoreFilters() {
+    try {
+        const raw = localStorage.getItem(FILTERS_STORAGE_KEY);
+        if (!raw) return;
+
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+        for (const [key, id] of Object.entries(FILTER_CONTROLS)) {
+            const node = document.getElementById(id);
+            if (node && typeof parsed[key] === 'string') node.value = parsed[key];
+        }
+
+        if (Array.isArray(parsed.genres)) {
+            selectedGenres.clear();
+            for (const value of parsed.genres) {
+                if (typeof value === 'string' && value) selectedGenres.add(value);
+            }
+        }
+
+        if (Array.isArray(parsed.countries)) {
+            selectedCountries.clear();
+            for (const value of parsed.countries) {
+                if (typeof value === 'string' && value) selectedCountries.add(value);
+            }
+        }
+    } catch {
+        // повреждённый JSON или недоступный localStorage — оставляем фильтры пустыми
     }
 }
 
@@ -143,6 +210,7 @@ function compareBySortOptions(a, b, options) {
 
 function resetFilters() {
     for (const id of [
+        'filterSearch',
         'filterYearFrom', 'filterYearTo',
         'filterDurationFrom', 'filterDurationTo',
         'filterRatingFrom', 'filterRatingTo',
@@ -175,11 +243,13 @@ function readNumberInput(id) {
 const debouncedRender = debounce(renderFilms, FILTER_DEBOUNCE_MS);
 
 function scheduleRender() {
+    saveFilters();
     debouncedRender();
 }
 
 function getFilteredFilms() {
     return Films.filterFilms(films, {
+        query: readFilterField('filterSearch'),
         yearFrom: readNumberInput('filterYearFrom'),
         yearTo: readNumberInput('filterYearTo'),
         durationFrom: readNumberInput('filterDurationFrom'),
@@ -238,8 +308,10 @@ function updateGenreMenu() {
     const entries = collectValueCounts(film => normalizeGenres(film.genres));
     const available = new Set(entries.map(([value]) => value));
 
-    for (const value of [...selectedGenres]) {
-        if (!available.has(value)) selectedGenres.delete(value);
+    if (watchlistReady) {
+        for (const value of [...selectedGenres]) {
+            if (!available.has(value)) selectedGenres.delete(value);
+        }
     }
 
     const signature = entries.map(([value, count]) => `${value}:${count}`).join('|');
@@ -263,8 +335,10 @@ function updateCountryMenu() {
     const entries = collectValueCounts(film => normalizeCountries(film.countries));
     const available = new Set(entries.map(([value]) => value));
 
-    for (const value of [...selectedCountries]) {
-        if (!available.has(value)) selectedCountries.delete(value);
+    if (watchlistReady) {
+        for (const value of [...selectedCountries]) {
+            if (!available.has(value)) selectedCountries.delete(value);
+        }
     }
 
     const signature = entries.map(([value, count]) => `${value}:${count}`).join('|');
@@ -307,6 +381,7 @@ function renderFilms() {
     const totalWatchTime = document.getElementById('totalWatchTime');
     updateGenreMenu();
     updateCountryMenu();
+    saveFilters();
     const filteredFilms = getFilteredFilms();
 
     const totalMinutes = filteredFilms.reduce((total, film) => {
@@ -357,8 +432,13 @@ function randomFilm() {
         return;
     }
 
-    const source = getFilteredFilms();
-    const pool = source.length > 0 ? source : films;
+    const pool = getFilteredFilms();
+    if (pool.length === 0) {
+        hideResult();
+        showToast('По выбранным фильтрам ничего не найдено — измените фильтры или поиск.', 'warning');
+        return;
+    }
+
     const selectedFilm = pool[Math.floor(Math.random() * pool.length)];
 
     const resultDiv = document.getElementById('result');
@@ -509,6 +589,8 @@ function applyWatchlist(data, source = 'legacy', savedAt = '', missingReason = '
         return { found: false, reason: missingReason, data, source, savedAt };
     }
 
+    watchlistReady = true;
+
     if (data.films.length === 0) {
         return { found: false, reason: 'empty', data, source, savedAt };
     }
@@ -603,9 +685,12 @@ let storageWarningShown = false;
 
 function saveToLocalStorage() {
     try {
-        localStorage.setItem('films', JSON.stringify(films));
+        // Полный список «Буду смотреть» приходит из снимка/файлов, в localStorage
+        // держим только ручные фильмы (и удалённые ключи), иначе квота переполняется.
+        localStorage.setItem('manualFilms', JSON.stringify(Films.collectManualFilms(films)));
         localStorage.setItem('filmIdCounter', filmIdCounter.toString());
         saveDeletedKeys();
+        localStorage.removeItem('films');
         return true;
     } catch {
         if (!storageWarningShown) {
@@ -617,27 +702,29 @@ function saveToLocalStorage() {
 }
 
 function loadFromLocalStorage() {
-    const savedFilms = localStorage.getItem('films');
-    const savedCounter = localStorage.getItem('filmIdCounter');
-
-    const parsedCounter = parseInt(savedCounter, 10);
-    if (Number.isFinite(parsedCounter)) {
-        filmIdCounter = parsedCounter;
-    }
-
-    if (savedFilms) {
-        try {
-            const parsed = JSON.parse(savedFilms);
-            if (Array.isArray(parsed)) {
-                const restored = Films.restoreStoredFilms(parsed, filmIdCounter);
-                films = restored.films;
-                filmIdCounter = restored.nextId;
-            }
-        } catch (e) {
-            films = [];
+    try {
+        const savedCounter = parseInt(localStorage.getItem('filmIdCounter'), 10);
+        if (Number.isFinite(savedCounter)) {
+            filmIdCounter = savedCounter;
         }
+
+        const restored = Films.restoreStoredManualFilms(
+            localStorage.getItem('manualFilms'),
+            localStorage.getItem('films'),
+            filmIdCounter
+        );
+        films = restored.films;
+        filmIdCounter = restored.nextId;
+
+        if (restored.migrated) {
+            saveToLocalStorage();
+        }
+    } catch {
+        films = [];
     }
 
+    restoreFilters();
+    filtersReady = true;
     renderFilms();
 }
 

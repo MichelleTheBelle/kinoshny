@@ -153,7 +153,8 @@ test('mergeWatchlist: удаление только при полной синх
     assert.equal(stats2.removed, 0);
     assert.equal(store2.films.length, 2);
 
-    // Небольшое расхождение (1–2 карточки) считается полной синхронизацией.
+    // Небольшое расхождение (1–2 карточки) считается полной синхронизацией
+    // для старых данных без явного complete.
     const store3 = makeStore([
         { name: 'A', year: '2000', watchlist: true, kpId: 1 },
         { name: 'B', year: '2001', watchlist: true, kpId: 2 }
@@ -161,6 +162,19 @@ test('mergeWatchlist: удаление только при полной синх
     const stats3 = films.mergeWatchlist(store3, [{ kpId: 1, name: 'A', year: '2000' }], { expectedTotal: 2 });
     assert.equal(stats3.removed, 1);
     assert.equal(store3.films.length, 1);
+
+    // Явный complete:false не переопределяется допуском: ничего не удаляем.
+    const store4 = makeStore([
+        { name: 'A', year: '2000', watchlist: true, kpId: 1 },
+        { name: 'B', year: '2001', watchlist: true, kpId: 2 }
+    ]);
+    const stats4 = films.mergeWatchlist(
+        store4,
+        [{ kpId: 1, name: 'A', year: '2000' }],
+        { expectedTotal: 2, complete: false }
+    );
+    assert.equal(stats4.removed, 0);
+    assert.equal(store4.films.length, 2);
 });
 
 test('filterFilms: диапазоны года, длительности, рейтинга КП', () => {
@@ -211,6 +225,20 @@ test('filterFilms: режиссёр ищется без учёта регист�
     assert.deepEqual(films.filterFilms(list, { director: 'ПЁТР ИВАНОВ' }).map(f => f.name), ['A']);
     assert.deepEqual(films.filterFilms(list, { director: 'ПЕТР' }).map(f => f.name), ['A', 'B']);
     assert.deepEqual(films.filterFilms(list, { director: 'иван' }).map(f => f.name), ['A', 'B']);
+});
+
+test('filterFilms: поиск по названию без учёта регистра и ё/е', () => {
+    const list = [
+        { name: 'Ёлки', year: '2010', director: 'Тимур Бекмамбетов' },
+        { name: 'Елки 2', year: '2011', director: 'Тимур Бекмамбетов' },
+        { name: 'Матрица', year: '1999', director: 'Вачовски' }
+    ];
+
+    assert.deepEqual(films.filterFilms(list, { query: 'елки' }).map(f => f.name), ['Ёлки', 'Елки 2']);
+    assert.deepEqual(films.filterFilms(list, { query: 'ЁЛКИ 2' }).map(f => f.name), ['Елки 2']);
+    assert.deepEqual(films.filterFilms(list, { query: '  матрица  ' }).map(f => f.name), ['Матрица']);
+    assert.deepEqual(films.filterFilms(list, { query: 'нет такого' }), []);
+    assert.deepEqual(films.filterFilms(list, { query: 'елки', yearFrom: 2011 }).map(f => f.name), ['Елки 2']);
 });
 
 test('filterFilms: сортировка сначала по длительности, затем по году', () => {
@@ -346,4 +374,33 @@ test('restoreStoredFilms чинит id и понимает старый форм
     assert.equal(restored.films[1].watchlist, true);
     assert.equal(restored.films[2].manual, undefined);
     assert.equal(restored.films[3].id, 12);
+});
+
+test('localStorage-хранилище: только ручные фильмы и миграция старого полного списка', () => {
+    const legacy = JSON.stringify([
+        { id: 1, name: 'Из watchlist', year: '2000', kpId: 10 },
+        { id: 2, name: 'Ручной', year: '2001', manual: true, director: 'Реж' },
+        { id: 3, name: 'Ещё ручной', year: '', manual: true }
+    ]);
+
+    const migrated = films.restoreStoredManualFilms(null, legacy, 5);
+    assert.equal(migrated.migrated, true);
+    assert.deepEqual(migrated.films.map(film => film.name), ['Ручной', 'Ещё ручной']);
+    assert.ok(migrated.films.every(film => film.manual === true));
+    assert.ok(migrated.nextId >= 4);
+
+    // Новый ключ имеет приоритет и не возвращает старый полный список.
+    const manualRaw = JSON.stringify([{ id: 7, name: 'Новый ручной', manual: true }]);
+    const fresh = films.restoreStoredManualFilms(manualRaw, legacy, 8);
+    assert.equal(fresh.migrated, false);
+    assert.deepEqual(fresh.films.map(film => film.name), ['Новый ручной']);
+
+    const empty = films.restoreStoredManualFilms('[]', legacy, 8);
+    assert.equal(empty.migrated, false);
+    assert.deepEqual(empty.films, []);
+
+    // Ручные фильмы переживают полную синхронизацию и остаются в хранимом наборе.
+    const store = makeStore([{ name: 'Ручной', year: '2001', manual: true }]);
+    films.mergeWatchlist(store, [{ kpId: 1, name: 'Из watchlist', year: '2000' }], { complete: true });
+    assert.deepEqual(films.collectManualFilms(store.films).map(film => film.name), ['Ручной']);
 });

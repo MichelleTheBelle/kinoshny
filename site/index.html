@@ -64,6 +64,10 @@
             margin-bottom: 20px;
         }
 
+        .filter-grid .wide {
+            grid-column: 1 / -1;
+        }
+
         .range {
             display: flex;
             align-items: center;
@@ -543,6 +547,7 @@
 
         <div class="section-title">Фильтрация</div>
         <div class="filter-grid">
+            <input type="search" class="wide" id="filterSearch" placeholder="Поиск по названию" aria-label="Поиск по названию фильма" oninput="scheduleRender()">
             <div class="range">
                 <input type="number" id="filterYearFrom" placeholder="Год от" oninput="scheduleRender()">
                 <span>—</span>

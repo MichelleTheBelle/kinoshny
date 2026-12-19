@@ -105,18 +105,27 @@ test('buildSnapshot допускает одну секцию и возвраща
     assert.equal(snapshot.buildSnapshot({ watchlist: 'нет', ratings: null }), null);
 });
 
-test('complete учитывает допуск на нераспознанные карточки, но не ложную полноту', () => {
+test('complete: явный false не переопределяется допуском, а старые данные без поля используют допуск', () => {
     const films = Array.from({ length: 96 }, (_, index) => ({ kpId: index + 1, name: `Фильм ${index}` }));
 
-    const complete = snapshot.normalizeWatchlistPayload({ expectedTotal: 100, complete: false, films });
-    assert.equal(complete.expectedTotal, 100);
-    assert.equal(complete.complete, true);
+    // Явный partial-снимок остаётся неполным даже при расхождении в пару карточек.
+    const explicitIncomplete = snapshot.normalizeWatchlistPayload({ expectedTotal: 100, complete: false, films });
+    assert.equal(explicitIncomplete.expectedTotal, 100);
+    assert.equal(explicitIncomplete.complete, false);
+
+    // Старый формат без complete по-прежнему допускает пару нераспознанных карточек.
+    const legacyTolerance = snapshot.normalizeWatchlistPayload({ expectedTotal: 100, films });
+    assert.equal(legacyTolerance.expectedTotal, 100);
+    assert.equal(legacyTolerance.complete, true);
 
     const incomplete = snapshot.normalizeWatchlistPayload({ expectedTotal: 200, complete: false, films });
     assert.equal(incomplete.complete, false);
 
     const forced = snapshot.normalizeWatchlistPayload({ expectedTotal: 200, complete: true, films });
     assert.equal(forced.complete, true);
+
+    const explicitAll = snapshot.normalizeWatchlistPayload({ expectedTotal: 96, complete: false, films });
+    assert.equal(explicitAll.complete, false);
 
     const small = snapshot.normalizeWatchlistPayload({ expectedTotal: 999999, films: [{ name: 'Один' }] });
     assert.equal(small.expectedTotal, 999999);

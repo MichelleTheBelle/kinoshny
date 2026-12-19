@@ -128,6 +128,92 @@
         return cleanText(text).slice(0, limit);
     }
 
+    // Признак следующей страницы для случая, когда общее количество не
+    // распознано: true — есть ссылка дальше, false — пагинация явно последняя,
+    // null — по разметке понять нельзя (тогда полноту не подтверждаем).
+    function detectHasNextPage(doc, url) {
+        const queryAll = selector => {
+            try {
+                return doc && typeof doc.querySelectorAll === 'function'
+                    ? Array.from(doc.querySelectorAll(selector))
+                    : [];
+            } catch {
+                return [];
+            }
+        };
+        const queryOne = selector => {
+            try {
+                return doc && typeof doc.querySelector === 'function' ? doc.querySelector(selector) : null;
+            } catch {
+                return null;
+            }
+        };
+
+        let currentPage = 1;
+        try {
+            const parsed = new URL(String(url || ''));
+            const page = Number(parsed.searchParams.get('page'));
+            if (Number.isFinite(page) && page > 0) currentPage = Math.floor(page);
+        } catch {
+            // оставляем первую страницу
+        }
+
+        const explicitNext = [
+            'a[rel="next"]',
+            'a.next',
+            '.pages_next',
+            'a.pages_next',
+            '[class*="paginator"] a[class*="next"]',
+            '[class*="pagination"] a[class*="next"]',
+            '.pager a[class*="next"]'
+        ];
+
+        for (const selector of explicitNext) {
+            for (const node of queryAll(selector)) {
+                if (!node) continue;
+                const href = typeof node.getAttribute === 'function' ? node.getAttribute('href') : '';
+                const className = typeof node.getAttribute === 'function' ? String(node.getAttribute('class') || '') : '';
+                if (href && !/disabled/i.test(className)) return true;
+            }
+        }
+
+        const containers = queryAll('.pages, [class*="paginator"], [class*="pagination"], .pager');
+        let sawPaginationLink = false;
+
+        for (const container of containers) {
+            let links = [];
+            try {
+                links = typeof container.querySelectorAll === 'function'
+                    ? Array.from(container.querySelectorAll('a[href]'))
+                    : [];
+            } catch {
+                links = [];
+            }
+
+            for (const link of links) {
+                const href = typeof link.getAttribute === 'function' ? link.getAttribute('href') : '';
+                if (!href) continue;
+                let page = null;
+                try {
+                    const target = new URL(href, ORIGIN);
+                    if (target.searchParams.has('page')) page = Number(target.searchParams.get('page'));
+                } catch {
+                    page = null;
+                }
+                if (Number.isFinite(page) && page > 0) {
+                    sawPaginationLink = true;
+                    if (page > currentPage) return true;
+                }
+            }
+        }
+
+        if (sawPaginationLink || queryOne('.pages, [class*="paginator"], [class*="pagination"], .pager')) {
+            return false;
+        }
+
+        return null;
+    }
+
     // Определяет состояние загруженной страницы Кинопоиска.
     function detectPage(doc, url) {
         const safeUrl = String(url || '');
@@ -161,6 +247,7 @@
             hasRatingsList: query('.profileFilmsList'),
             emptyWatchlist: EMPTY_WATCHLIST_PATTERN.test(text),
             emptyRatings: EMPTY_RATINGS_PATTERN.test(text),
+            hasNextPage: detectHasNextPage(doc, safeUrl),
             textPreview: text.slice(0, 200)
         };
     }
@@ -368,6 +455,7 @@
         findUserId,
         isAuthUrl,
         isCaptchaUrl,
+        detectHasNextPage,
         detectPage,
         extractWatchlistPage,
         extractRatingsPage,

@@ -12,6 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     const CACHE_PREFIX = 'cache:';
     const CACHE_NAMES = ['director', 'genre', 'ratingsDetails'];
+    const JOB_LOCK_NAME = 'kinoshny-job-state';
     const KEYS = {
         lastSnapshot: 'lastSnapshot',
         lastRun: 'lastRun',
@@ -70,6 +71,7 @@
 
         return {
             status: value.status,
+            runId: typeof value.runId === 'string' ? value.runId : '',
             finishedAt: typeof value.finishedAt === 'string' ? value.finishedAt : '',
             startedAt: typeof value.startedAt === 'string' ? value.startedAt : '',
             mode: typeof value.mode === 'string' ? value.mode : 'all',
@@ -85,6 +87,7 @@
 
         return {
             running: value.running === true,
+            runId: typeof value.runId === 'string' ? value.runId : '',
             mode: typeof value.mode === 'string' ? value.mode : 'all',
             tabId: Number.isInteger(value.tabId) ? value.tabId : null,
             windowId: Number.isInteger(value.windowId) ? value.windowId : null,
@@ -95,6 +98,27 @@
             message: typeof value.message === 'string' ? value.message : '',
             status: typeof value.status === 'string' ? value.status : ''
         };
+    }
+
+    function createRunId() {
+        try {
+            if (typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function') {
+                return crypto.randomUUID();
+            }
+        } catch {
+            // случайный id ниже всё равно уникален в пределах браузера
+        }
+        return `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    // Сериализует чтение-изменение-запись jobState/lastRun между popup,
+    // вкладкой сбора и service worker (Web Locks общие для контекстов расширения).
+    function withJobLock(task) {
+        const locks = typeof navigator !== 'undefined' && navigator ? navigator.locks : null;
+        if (locks && typeof locks.request === 'function') {
+            return locks.request(JOB_LOCK_NAME, () => Promise.resolve().then(task));
+        }
+        return Promise.resolve().then(task);
     }
 
     function createStorage(options = {}) {
@@ -178,9 +202,12 @@
     return {
         CACHE_PREFIX,
         CACHE_NAMES,
+        JOB_LOCK_NAME,
         KEYS,
         createMemoryArea,
         createStorage,
+        createRunId,
+        withJobLock,
         normalizeLastSnapshot,
         normalizeLastRun,
         normalizeJobState

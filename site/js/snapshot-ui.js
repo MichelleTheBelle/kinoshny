@@ -71,6 +71,7 @@
         // прежняя вторая секция в браузере сохраняется — не затираем её.
         let toStore = snapshot;
         let keptSections = false;
+        let keptFullWatchlist = false;
 
         if (store && typeof store.save === 'function') {
             try {
@@ -85,7 +86,20 @@
                             keptSections = true;
                         }
                     }
-                    if (keptSections) toStore = merged;
+
+                    // Неполный список из импортируемого снимка не должен затирать
+                    // ранее сохранённый полный список в IndexedDB.
+                    if (
+                        merged.watchlist
+                        && merged.watchlist.complete === false
+                        && previous.watchlist
+                        && previous.watchlist.complete === true
+                    ) {
+                        merged.watchlist = previous.watchlist;
+                        keptFullWatchlist = true;
+                    }
+
+                    if (keptSections || keptFullWatchlist) toStore = merged;
                 }
 
                 const saved = await store.save(toStore);
@@ -102,13 +116,18 @@
             }
         }
 
+        // Страница получает исходный импортированный снимок (не toStore),
+        // чтобы применить именно то, что выбрал пользователь.
         if (applyHandler) await applyHandler(snapshot, { stats });
 
         const parts = [];
         if (stats.hasWatchlist) parts.push(`фильмов: ${stats.films}`);
         if (stats.hasRatings) parts.push(`оценок: ${stats.ratings}`);
         const keptNote = keptSections ? ' Прежние данные из другой секции сохранены.' : '';
-        toast(`Снимок загружен (${parts.join(', ')}).${keptNote}`, 'success');
+        const partialNote = keptFullWatchlist
+            ? ' Прежний полный список «Буду смотреть» сохранён в браузере: новый снимок неполный.'
+            : '';
+        toast(`Снимок загружен (${parts.join(', ')}).${keptNote}${partialNote}`, keptFullWatchlist ? 'warning' : 'success');
 
         return { ok: true, snapshot, stats };
     }

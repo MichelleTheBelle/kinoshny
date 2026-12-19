@@ -4,6 +4,11 @@ const Core = window.KinoLogic.core;
 const Forecast = window.KinoLogic.forecast;
 const { escapeHtml, debounce } = window.KinoUtils;
 const SEARCH_DEBOUNCE_MS = 180;
+const FILTERS_STORAGE_KEY = 'ratingsFilters';
+const FILTER_CONTROL_IDS = [
+    'fcSearch', 'fcGenre', 'fcSort', 'fcMin',
+    'rtSearch', 'rtGenre', 'rtRating', 'rtSort'
+];
 
 const debouncedForecastRender = debounce(renderForecast, SEARCH_DEBOUNCE_MS);
 const debouncedRatingsRender = debounce(renderRatingsList, SEARCH_DEBOUNCE_MS);
@@ -30,7 +35,8 @@ const state = {
     ratedKeys: new Set(),
     forecast: [],
     forecastShown: 60,
-    ratingsShown: 150
+    ratingsShown: 150,
+    pendingGenres: null
 };
 
 const FORECAST_GENRE_MIN = Forecast.FORECAST_GENRE_MIN;
@@ -70,6 +76,58 @@ function setStatus(text, isError = false) {
 
     node.textContent = text;
     node.classList.toggle('error', isError);
+}
+
+// ---------- Сохранение фильтров и поиска ----------
+
+function loadSavedFilters() {
+    try {
+        const raw = localStorage.getItem(FILTERS_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveFilters() {
+    try {
+        const data = {};
+        for (const id of FILTER_CONTROL_IDS) {
+            const node = document.getElementById(id);
+            if (node) data[id] = node.value;
+        }
+        localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(data));
+    } catch {
+        // localStorage недоступен или переполнен — фильтры просто не запомнятся
+    }
+}
+
+function restoreFilters() {
+    const saved = loadSavedFilters();
+
+    // Жанры восстанавливаются после заполнения списка жанров из оценок.
+    state.pendingGenres = {
+        fcGenre: typeof saved.fcGenre === 'string' ? saved.fcGenre : null,
+        rtGenre: typeof saved.rtGenre === 'string' ? saved.rtGenre : null
+    };
+
+    for (const id of FILTER_CONTROL_IDS) {
+        if (id === 'fcGenre' || id === 'rtGenre') continue;
+        const node = document.getElementById(id);
+        if (!node || typeof saved[id] !== 'string') continue;
+        node.value = saved[id];
+    }
+}
+
+function setupFilterPersistence() {
+    for (const id of FILTER_CONTROL_IDS) {
+        const node = document.getElementById(id);
+        if (!node) continue;
+        node.addEventListener('input', saveFilters);
+        node.addEventListener('change', saveFilters);
+    }
 }
 
 // ---------- Загрузка данных ----------
@@ -265,10 +323,16 @@ function fillGenreControls() {
         const select = document.getElementById(id);
         if (!select) continue;
 
-        const current = select.value;
+        const pending = state.pendingGenres && typeof state.pendingGenres[id] === 'string'
+            ? state.pendingGenres[id]
+            : null;
+        const current = pending !== null ? pending : select.value;
         select.innerHTML = `<option value="">Все жанры</option>${options}`;
-        select.value = current;
+        select.value = [...select.options].some(option => option.value === current) ? current : '';
+        if (state.pendingGenres) state.pendingGenres[id] = null;
     }
+
+    saveFilters();
 }
 
 function renderKpis() {
@@ -331,8 +395,13 @@ function renderForecastSummary() {
     const avg = mean(values);
     const likely = state.forecast.filter(item => item.predicted >= 8).length;
     const accuracy = state.accuracy;
-    const excluded = state.ratings.length && state.films.length
-        ? state.ratings.filter(item => state.films.some(film => Number(film.kpId) === Number(item.kpId))).length
+    const filmIds = new Set(
+        state.films
+            .map(film => Number(film.kpId))
+            .filter(id => id > 0)
+    );
+    const excluded = state.ratings.length && filmIds.size
+        ? state.ratings.filter(item => filmIds.has(Number(item.kpId))).length
         : 0;
 
     node.innerHTML = `
@@ -748,6 +817,8 @@ async function syncNow() {
 async function init() {
     switchTab(state.tab);
     setupTabs();
+    restoreFilters();
+    setupFilterPersistence();
     await loadAll();
     setupServerTools();
 }

@@ -216,6 +216,43 @@ test('импорт снимка только с одной секцией не �
     assert.match(env.toasts.at(-1).message, /Прежние данные из другой секции сохранены/);
 });
 
+test('импорт неполного watchlist не затирает прежний полный список в IndexedDB и предупреждает', async () => {
+    const partialWatchlist = {
+        updatedAt: '2026-06-01',
+        source: '',
+        expectedTotal: 100,
+        complete: false,
+        films: [{
+            kpId: 2, name: 'B', year: '', director: '', duration: '',
+            kpRating: null, genres: [], countries: []
+        }]
+    };
+    const incoming = makeSnapshot({ watchlist: partialWatchlist, ratings: RATINGS });
+    const env = setup({ stored: { snapshot: makeSnapshot(), savedAt: '2026-01-01T00:00:00.000Z' } });
+    env.context.KinoSnapshotUI.setApplyHandler((snapshot, meta) => {
+        env.applied.push({ snapshot, meta });
+    });
+
+    const result = await env.context.KinoSnapshotUI.importFile(fileFrom(incoming));
+    assert.equal(result.ok, true);
+
+    const stored = env.getStored().snapshot;
+    assert.deepEqual(stored.watchlist, FILMS);
+    assert.equal(stored.watchlist.complete, true);
+    assert.deepEqual(stored.ratings, RATINGS);
+
+    // Страница получает исходный импортированный снимок, а не объединённый для хранилища.
+    assert.equal(env.applied.length, 1);
+    assert.equal(env.applied[0].snapshot.watchlist.complete, false);
+    assert.equal(env.applied[0].snapshot.watchlist.expectedTotal, 100);
+    assert.equal(env.applied[0].snapshot.watchlist.films[0].kpId, 2);
+
+    const toast = env.toasts.at(-1);
+    assert.equal(toast.type, 'warning');
+    assert.match(toast.message, /Прежний полный список «Буду смотреть» сохранён/);
+    assert.match(toast.message, /неполн/);
+});
+
 test('импорт снимка: ошибки чтения, размера, JSON и формата показываются тостами', async () => {
     const env = setup();
     let appliedCount = 0;

@@ -190,10 +190,14 @@
         }
 
         // Удаляем только при полной синхронизации: если часть страниц
-        // Кинопоиска не отдалась, пропавшие фильмы — ложные.
+        // Кинопоиска не отдалась, пропавшие фильмы — ложные. Явный complete:false
+        // не переопределяем допуском (он нужен только старым данным без поля).
         const expectedTotal = Number(meta.expectedTotal) || 0;
-        const complete = meta.complete === true ||
-            (expectedTotal > 0 && (list || []).length >= expectedTotal - 5);
+        const complete = meta.complete === true
+            ? true
+            : meta.complete === false
+                ? false
+                : expectedTotal > 0 && (list || []).length >= expectedTotal - 5;
 
         if (!complete) return stats;
 
@@ -270,10 +274,11 @@
     }
 
     // Возвращает отфильтрованный (и при необходимости отсортированный) список.
-    // Фильтры: yearFrom/yearTo, durationFrom/durationTo, ratingFrom/ratingTo,
-    // director, genres, countries (Set или массив, совпадение по «ИЛИ»),
-    // yearSort, durationSort ('asc' | 'desc').
+    // Фильтры: query (поиск по названию), yearFrom/yearTo, durationFrom/durationTo,
+    // ratingFrom/ratingTo, director, genres, countries (Set или массив,
+    // совпадение по «ИЛИ»), yearSort, durationSort ('asc' | 'desc').
     function filterFilms(films, filters = {}) {
+        const query = normalizeSearchText(filters.query ?? filters.title ?? '');
         const yearFrom = parseInputNumber(filters.yearFrom);
         const yearTo = parseInputNumber(filters.yearTo);
         const durationFrom = parseInputNumber(filters.durationFrom);
@@ -287,6 +292,10 @@
         const durationSort = filters.durationSort || '';
 
         let result = films.filter(film => {
+            if (query && !normalizeSearchText(film.name ?? '').includes(query)) {
+                return false;
+            }
+
             if (!matchesRange(film.year, yearFrom, yearTo)) return false;
             if (!matchesRange(film.duration, durationFrom, durationTo)) return false;
             if (!matchesRange(film.kpRating, ratingFrom, ratingTo)) return false;
@@ -414,6 +423,47 @@
         }));
     }
 
+    // В localStorage храним только ручные фильмы: полный список приходит из
+    // снимка/файлов, а копия на 4000 фильмов переполняет хранилище.
+    function collectManualFilms(films) {
+        return (Array.isArray(films) ? films : []).filter(film => film && film.manual === true);
+    }
+
+    // Загружает ручные фильмы из нового ключа manualFilms, а для старых
+    // пользователей мигрирует их из полного сохранённого списка films.
+    function restoreStoredManualFilms(manualRaw, legacyRaw, startId = 0) {
+        const parseList = raw => {
+            if (typeof raw !== 'string' || !raw) return null;
+            try {
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : null;
+            } catch {
+                return null;
+            }
+        };
+
+        const manualParsed = parseList(manualRaw);
+        const useLegacy = manualParsed === null;
+        const legacyParsed = useLegacy ? parseList(legacyRaw) : null;
+        const source = useLegacy ? legacyParsed : manualParsed;
+        const migrated = useLegacy && typeof legacyRaw === 'string' && legacyRaw !== '';
+
+        if (!source) {
+            return {
+                films: [],
+                nextId: Number.isFinite(startId) ? startId : 0,
+                migrated
+            };
+        }
+
+        const restored = restoreStoredFilms(source, startId);
+        return {
+            films: collectManualFilms(restored.films),
+            nextId: restored.nextId,
+            migrated
+        };
+    }
+
     // Восстанавливает фильмы из localStorage: чинит id, отбрасывает мусор,
     // поддерживает старый формат, где элементом была просто строка с названием.
     function restoreStoredFilms(list, startId = 0) {
@@ -426,6 +476,8 @@
             let id = source.id;
             if (!Number.isInteger(id) || usedIds.has(id)) {
                 id = nextId++;
+            } else if (id >= nextId) {
+                nextId = id + 1;
             }
             usedIds.add(id);
 
@@ -469,6 +521,8 @@
         normalizeImportedFilm,
         parseImportedFilms,
         buildExportData,
-        restoreStoredFilms
+        collectManualFilms,
+        restoreStoredFilms,
+        restoreStoredManualFilms
     };
 });

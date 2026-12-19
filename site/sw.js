@@ -61,8 +61,13 @@ async function handleNavigation(request) {
     if (cached) return cached;
 
     const url = new URL(request.url);
-    const isRatings = /\/ratings(?:\.html)?$/.test(url.pathname);
-    const fallback = await caches.match(isRatings ? './ratings.html' : './index.html');
+    let fallbackPage = './index.html';
+    if (/\/ratings(?:\.html)?$/.test(url.pathname)) {
+        fallbackPage = './ratings.html';
+    } else if (/\/extension(?:\.html)?$/.test(url.pathname)) {
+        fallbackPage = './extension.html';
+    }
+    const fallback = await caches.match(fallbackPage);
     return fallback || new Response('Нет подключения к интернету.', {
         status: 503,
         headers: { 'Content-Type': 'text/plain; charset=utf-8' }

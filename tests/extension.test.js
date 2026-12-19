@@ -39,7 +39,7 @@ function readPngSize(file) {
 // Манифест, файлы, безопасность
 // ---------------------------------------------------------------------------
 
-test('манифест расширения: MV3, минимум разрешений, только хосты Кинопоиска', () => {
+test('манифест расширения: MV3, минимум разрешений, только хосты Кинопоиска и входа Яндекса', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
 
     assert.equal(manifest.manifest_version, 3);
@@ -48,7 +48,10 @@ test('манифест расширения: MV3, минимум разреше�
     assert.deepEqual([...manifest.permissions].sort(), ['storage', 'unlimitedStorage']);
     assert.deepEqual(manifest.host_permissions, [
         'https://www.kinopoisk.ru/*',
-        'https://kinopoisk.ru/*'
+        'https://kinopoisk.ru/*',
+        'https://account.kinopoisk.ru/*',
+        'https://passport.yandex.ru/*',
+        'https://id.yandex.ru/*'
     ]);
 
     assert.equal(manifest.content_scripts, undefined);
@@ -124,6 +127,9 @@ test('в extension/ нет личных данных и посторонних �
     const allowedOrigins = new Set([
         'https://www.kinopoisk.ru',
         'https://kinopoisk.ru',
+        'https://account.kinopoisk.ru',
+        'https://passport.yandex.ru',
+        'https://id.yandex.ru',
         'https://michellethebelle.github.io'
     ]);
 
@@ -226,6 +232,8 @@ test('findUserId извлекает id пользователя из HTML и URL
 
 test('isAuthUrl/isCaptchaUrl распознают адреса входа и проверки', () => {
     assert.equal(kp.isAuthUrl('https://passport.yandex.ru/auth?retpath=x'), true);
+    assert.equal(kp.isAuthUrl('https://id.yandex.ru/auth?retpath=x'), true);
+    assert.equal(kp.isAuthUrl('https://account.kinopoisk.ru/auth/login'), true);
     assert.equal(kp.isAuthUrl('https://www.kinopoisk.ru/auth/login'), true);
     assert.equal(kp.isAuthUrl('https://www.kinopoisk.ru/mykp/folders/42/'), false);
     assert.equal(kp.isCaptchaUrl('https://www.kinopoisk.ru/showcaptcha?retpath=x'), true);
@@ -292,6 +300,50 @@ test('detectPage определяет обычную страницу, вход,
 
     const emptyRatings = kp.detectPage(fakeDoc({ text: 'Оценок пока нет' }), 'https://www.kinopoisk.ru/user/987/votes/');
     assert.equal(emptyRatings.emptyRatings, true);
+});
+
+test('detectHasNextPage определяет следующую страницу по пагинации и не гадает без разметки', () => {
+    const makeDoc = ({ explicit = [], containers = [] } = {}) => ({
+        querySelectorAll(selector) {
+            if (selector === 'a[rel="next"]') return explicit;
+            if (selector.includes('paginator') && selector.includes('pagination')) return containers;
+            return [];
+        },
+        querySelector() {
+            return null;
+        }
+    });
+
+    const nextLink = { getAttribute: name => (name === 'href' ? '?page=2' : '') };
+    assert.equal(
+        kp.detectHasNextPage(makeDoc({ explicit: [nextLink] }), 'https://www.kinopoisk.ru/mykp/folders/42/?page=1'),
+        true
+    );
+
+    const disabledNext = { getAttribute: name => (name === 'href' ? '?page=2' : name === 'class' ? 'next disabled' : '') };
+    assert.equal(
+        kp.detectHasNextPage(makeDoc({ explicit: [disabledNext] }), 'https://www.kinopoisk.ru/mykp/folders/42/?page=1'),
+        null
+    );
+
+    const pageLink = page => ({ getAttribute: name => (name === 'href' ? `?page=${page}` : '') });
+    const containerWithNext = { querySelectorAll: () => [pageLink(1), pageLink(2)] };
+    assert.equal(
+        kp.detectHasNextPage(makeDoc({ containers: [containerWithNext] }), 'https://www.kinopoisk.ru/mykp/folders/42/?page=1'),
+        true
+    );
+
+    const containerLast = { querySelectorAll: () => [pageLink(1)] };
+    assert.equal(
+        kp.detectHasNextPage(makeDoc({ containers: [containerLast] }), 'https://www.kinopoisk.ru/mykp/folders/42/?page=2'),
+        false
+    );
+
+    assert.equal(
+        kp.detectHasNextPage(makeDoc(), 'https://www.kinopoisk.ru/mykp/folders/42/?page=1'),
+        null
+    );
+    assert.equal(kp.detectHasNextPage(null, WATCH_BASE), null);
 });
 
 test('extractFilmDetails разбирает JSON-LD с режиссёрами и жанрами', () => {
@@ -640,7 +692,8 @@ function createHarness(handler, options = {}) {
             hasWatchlistList: doc.hasWatchlistList !== false,
             hasRatingsList: doc.hasRatingsList !== false,
             emptyWatchlist: Boolean(doc.emptyWatchlist),
-            emptyRatings: Boolean(doc.emptyRatings)
+            emptyRatings: Boolean(doc.emptyRatings),
+            hasNextPage: doc.hasNextPage
         }),
         findUserId: html => {
             const value = JSON.parse(html).userId;
@@ -941,6 +994,59 @@ test('неполный список из-за лимита страниц сох
     assert.equal(siteSnapshot.validateSnapshot(result.snapshot).snapshot.watchlist.complete, false);
 });
 
+test('неизвестное общее количество: короткая страница без подтверждения пагинации не даёт complete=true', async () => {
+    const makeRouter = hasNextPage => async url => {
+        if (url === core.WATCHLIST_URL) {
+            return { finalUrl: WATCH_BASE, userId: '4242', total: null, watchlistItems: [] };
+        }
+        const parsed = new URL(url);
+        if (parsed.pathname === '/mykp/folders/42/') {
+            return { total: null, watchlistItems: [film(1)], hasNextPage };
+        }
+        if (parsed.pathname === '/film/1/') return DETAILS_OK(['Реж'], ['драма']);
+        throw new Error(`Неожиданный запрос ${url}`);
+    };
+
+    const unknown = await createHarness(makeRouter(undefined)).run({ mode: 'watchlist', pageLimit: 2 });
+    assert.equal(unknown.ok, true);
+    assert.equal(unknown.watchlist.collected, 1);
+    assert.equal(unknown.watchlist.complete, false);
+    assert.equal(unknown.stats.complete, false);
+    assert.equal(unknown.snapshot.watchlist.complete, false);
+    assert.ok(unknown.snapshot.watchlist.expectedTotal > 1);
+    assert.ok(unknown.warnings.some(text => /собран не полностью/.test(text)));
+    assert.equal(siteSnapshot.validateSnapshot(unknown.snapshot).snapshot.watchlist.complete, false);
+
+    const confirmedLast = await createHarness(makeRouter(false)).run({ mode: 'watchlist', pageLimit: 2 });
+    assert.equal(confirmedLast.ok, true);
+    assert.equal(confirmedLast.watchlist.complete, true);
+    assert.equal(confirmedLast.snapshot.watchlist.complete, true);
+    assert.equal(confirmedLast.warnings.length, 0);
+});
+
+test('обрезка по maxItems не маскируется допуском и даёт complete=false', async () => {
+    const harness = createHarness(async url => {
+        if (url === core.WATCHLIST_URL) {
+            return { finalUrl: WATCH_BASE, userId: '4242', total: 3, watchlistItems: [] };
+        }
+        const parsed = new URL(url);
+        if (parsed.pathname === '/mykp/folders/42/') {
+            return { total: 3, watchlistItems: [film(1), film(2), film(3)] };
+        }
+        if (parsed.pathname === '/film/1/') return DETAILS_OK(['Реж'], ['драма']);
+        throw new Error(`Неожиданный запрос ${url}`);
+    });
+
+    const result = await harness.run({ mode: 'watchlist', maxItems: 2 });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.watchlist.collected, 2);
+    assert.equal(result.watchlist.complete, false);
+    assert.equal(result.snapshot.watchlist.complete, false);
+    assert.ok(result.snapshot.watchlist.expectedTotal > 2);
+    assert.ok(result.warnings.some(text => /собран не полностью/.test(text)));
+});
+
 test('сбой страницы «Буду смотреть» даёт частичный снимок с complete=false', async () => {
     const harness = createHarness(async url => {
         if (url === core.WATCHLIST_URL) {
@@ -1066,6 +1172,27 @@ test('неполные оценки не попадают в снимок, чт�
     assert.equal(ratingsOnly.code, 'NO_DATA');
     assert.match(ratingsOnly.message, /Оценки собраны не полностью/);
     assert.ok(ratingsOnly.warnings.some(text => /не удалось загрузить страницу 2/.test(text)));
+});
+
+test('редирект на страницу входа с HTTP-ошибкой распознаётся как AUTH, а не NETWORK', async () => {
+    const authRedirect = Object.assign(new Error('HTTP 403'), {
+        name: 'HttpError',
+        status: 403,
+        url: 'https://passport.yandex.ru/auth?retpath=https%3A%2F%2Fwww.kinopoisk.ru%2Fmykp%2Fmovies%2F'
+    });
+    const auth = await createHarness(async () => authRedirect).run();
+    assert.equal(auth.ok, false);
+    assert.equal(auth.code, 'AUTH');
+    assert.match(auth.message, /Войдите/);
+
+    const captchaRedirect = Object.assign(new Error('HTTP 403'), {
+        name: 'HttpError',
+        status: 403,
+        url: 'https://www.kinopoisk.ru/showcaptcha?retpath=x'
+    });
+    const captcha = await createHarness(async () => captchaRedirect).run();
+    assert.equal(captcha.ok, false);
+    assert.equal(captcha.code, 'CAPTCHA');
 });
 
 test('проверка входа, капча, сетевой сбой и изменившаяся разметка дают понятные ошибки', async () => {
@@ -1207,6 +1334,120 @@ test('кэшированные режиссёры и жанры применяю
     assert.deepEqual(result.snapshot.watchlist.films[1].genres, ['ужасы']);
     assert.ok(harness.progress.some(event => event.message === 'Жанры и режиссёры «Буду смотреть» уже в кэше'));
     assert.equal(harness.cacheWrites.length, 0);
+});
+
+test('пустые записи кэша не считаются валидными: элемент остаётся в pending и дочитывается', async () => {
+    const watchHarness = createHarness(async url => {
+        if (url === core.WATCHLIST_URL) return { finalUrl: WATCH_BASE, userId: '4242', total: 1, watchlistItems: [] };
+        const parsed = new URL(url);
+        if (parsed.pathname === '/mykp/folders/42/') {
+            return {
+                total: 1,
+                watchlistItems: [film(1, {
+                    director: 'Реж...',
+                    directorTruncated: true,
+                    genres: ['драма...'],
+                    genresTruncated: true
+                })]
+            };
+        }
+        if (parsed.pathname === '/film/1/') return DETAILS_OK(['Режиссёр'], ['драма']);
+        throw new Error(`Неожиданный запрос ${url}`);
+    }, {
+        caches: {
+            director: { film1: [] },
+            genre: { film1: [] }
+        }
+    });
+
+    const watchResult = await watchHarness.run({ mode: 'watchlist' });
+    assert.equal(watchResult.ok, true);
+    assert.equal(watchHarness.detailsCalls().length, 1);
+    assert.equal(watchResult.enrich.watchlist.needed, 1);
+    assert.equal(watchResult.snapshot.watchlist.films[0].director, 'Режиссёр');
+    assert.deepEqual(watchResult.snapshot.watchlist.films[0].genres, ['драма']);
+    assert.deepEqual(watchHarness.caches.director.film1, ['Режиссёр']);
+    assert.deepEqual(watchHarness.caches.genre.film1, ['драма']);
+
+    const ratingsHarness = createHarness(async url => {
+        if (url === core.WATCHLIST_URL) {
+            return { finalUrl: WATCH_BASE, userId: '4242', total: null, hasWatchlistList: false, watchlistItems: [] };
+        }
+        const parsed = new URL(url);
+        if (parsed.pathname === '/user/4242/votes/') {
+            return { total: 1, ratingsItems: [rating(10, '2025-01-01T00:00:00+03:00')] };
+        }
+        if (parsed.pathname === '/film/10/') return DETAILS_OK(['Режиссёр'], ['драма']);
+        throw new Error(`Неожиданный запрос ${url}`);
+    }, {
+        caches: {
+            ratingsDetails: {
+                film10: { ok: true, genres: [], directors: [] }
+            }
+        }
+    });
+
+    const ratingsResult = await ratingsHarness.run({ mode: 'ratings' });
+    assert.equal(ratingsResult.ok, true);
+    assert.equal(ratingsHarness.detailsCalls().length, 1);
+    assert.equal(ratingsResult.enrich.ratings.needed, 1);
+    assert.deepEqual(ratingsResult.snapshot.ratings.ratings[0].genres, ['драма']);
+    assert.deepEqual(ratingsResult.snapshot.ratings.ratings[0].directors, ['Режиссёр']);
+    assert.deepEqual(ratingsHarness.caches.ratingsDetails.film10, {
+        ok: true,
+        genres: ['драма'],
+        directors: ['Режиссёр']
+    });
+});
+
+test('невалидные legacy-записи кэша вычищаются из хранилища при загрузке', async () => {
+    const harness = createHarness(async url => {
+        if (url === core.WATCHLIST_URL) return { finalUrl: WATCH_BASE, userId: '4242', total: 1, watchlistItems: [] };
+        return {
+            total: 1,
+            watchlistItems: [film(1, { genres: ['драма...'], genresTruncated: true })]
+        };
+    }, {
+        caches: {
+            director: { film1: ['Режиссёр'], film2: [] },
+            genre: { film1: ['драма'], film2: [] }
+        }
+    });
+
+    const result = await harness.run({ mode: 'watchlist' });
+
+    assert.equal(result.ok, true);
+    assert.equal(harness.detailsCalls().length, 0);
+    assert.equal('film2' in harness.caches.director, false);
+    assert.equal('film2' in harness.caches.genre, false);
+    assert.deepEqual(harness.caches.director.film1, ['Режиссёр']);
+    assert.deepEqual(harness.caches.genre.film1, ['драма']);
+    assert.ok(harness.cacheWrites.some(entry => entry.name === 'director'));
+    assert.ok(harness.cacheWrites.some(entry => entry.name === 'genre'));
+});
+
+test('пустой ответ страницы фильма не сохраняется в кэш как валидный', async () => {
+    const harness = createHarness(async url => {
+        if (url === core.WATCHLIST_URL) return { finalUrl: WATCH_BASE, userId: '4242', total: 1, watchlistItems: [] };
+        const parsed = new URL(url);
+        if (parsed.pathname === '/mykp/folders/42/') {
+            return { total: 1, watchlistItems: [film(1, { genres: ['драма...'], genresTruncated: true })] };
+        }
+        if (parsed.pathname === '/film/1/') return { details: { ok: true, directors: [], genres: [] } };
+        throw new Error(`Неожиданный запрос ${url}`);
+    }, {
+        caches: {
+            director: { film1: [] },
+            genre: { film1: [] }
+        }
+    });
+
+    const result = await harness.run({ mode: 'watchlist' });
+
+    assert.equal(result.ok, true);
+    assert.equal(harness.detailsCalls().length, 1);
+    assert.equal('film1' in harness.caches.genre, false);
+    assert.equal('film1' in harness.caches.director, false);
 });
 
 test('отмена сбора до запуска и во время обхода возвращает CANCELLED без исключения', async () => {
@@ -1461,6 +1702,8 @@ test('browser-deps: собирает зависимости движка и пр
     assert.equal(deps.buildRatingsPayload, kp.buildRatingsPayload);
     assert.equal(deps.buildSnapshot, snapshot.buildSnapshot);
     assert.equal(deps.snapshotStats, snapshot.snapshotStats);
+    assert.equal(deps.isAuthUrl, kp.isAuthUrl);
+    assert.equal(deps.isCaptchaUrl, kp.isCaptchaUrl);
     assert.equal(deps.now, fixedNow);
     assert.equal(deps.sleep, undefined);
 

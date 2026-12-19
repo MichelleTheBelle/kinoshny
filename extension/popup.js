@@ -13,6 +13,7 @@
 
     const elements = {};
     let lastSnapshot = null;
+    let launching = false;
 
     function byId(id) {
         return document.getElementById(id);
@@ -120,16 +121,97 @@
         elements.runCard.hidden = false;
     }
 
-    function isJobActive(job) {
+    function sameJobRun(a, b) {
+        if (!a || !b) return false;
+        if (a.runId || b.runId) return a.runId === b.runId;
+        return a.startedAt === b.startedAt;
+    }
+
+    // Активность задания определяем по реально существующей вкладке сбора:
+    // в фоновой вкладке таймеры могут троттлиться и heartbeat устаревает,
+    // а закрытая вкладка, наоборот, должна сразу освободить запуск.
+    async function isJobActive(job) {
         if (!job || job.running !== true) return false;
+
+        if (Number.isInteger(job.tabId) && chrome.tabs && typeof chrome.tabs.get === 'function') {
+            try {
+                await chrome.tabs.get(job.tabId);
+                return true;
+            } catch {
+                return false;
+            }
+        }
+
+        // Пока popup не успел записать tabId (короткое окно запуска),
+        // либо проверить вкладку нельзя — опираемся на свежесть heartbeat.
         const beat = Date.parse(job.heartbeatAt || job.startedAt || '');
-        if (!Number.isFinite(beat)) return true;
+        if (!Number.isFinite(beat)) return false;
         return Date.now() - beat < JOB_FRESH_MS;
     }
 
-    function renderJob(job) {
-        const active = isJobActive(job);
+    async function finalizeStaleJobUnlocked(job) {
+        const finishedAt = new Date().toISOString();
+        const current = await storage.getJobState();
 
+        if (!current || current.running !== true || !sameJobRun(current, job)) {
+            return current;
+        }
+
+        const lastRun = await storage.getLastRun();
+        const sameFinishedRun = lastRun
+            && lastRun.runId
+            && current.runId
+            && lastRun.runId === current.runId
+            && lastRun.status;
+
+        if (sameFinishedRun) {
+            // Сборщик уже записал итог запуска, но не успел закрыть jobState.
+            await storage.setJobState(Object.assign({}, current, {
+                running: false,
+                tabId: null,
+                windowId: null,
+                heartbeatAt: lastRun.finishedAt || finishedAt,
+                finishedAt: lastRun.finishedAt || finishedAt,
+                stage: lastRun.status === 'ok' ? 'done' : lastRun.status,
+                message: lastRun.message || current.message,
+                status: lastRun.status
+            }));
+            return storage.getJobState();
+        }
+
+        await storage.setJobState(Object.assign({}, current, {
+            running: false,
+            tabId: null,
+            windowId: null,
+            heartbeatAt: finishedAt,
+            finishedAt,
+            status: 'cancelled'
+        }));
+
+        try {
+            await storage.saveLastRun({
+                status: 'cancelled',
+                runId: current.runId || '',
+                finishedAt,
+                startedAt: current.startedAt || '',
+                mode: current.mode || 'all',
+                code: 'TAB_CLOSED',
+                message: 'Вкладка сбора закрыта — сбор прерван. Прежний снимок не изменён.',
+                stats: null,
+                warnings: []
+            });
+        } catch {
+            // отчёт о последнем запуске не критичен
+        }
+
+        return storage.getJobState();
+    }
+
+    function finalizeStaleJob(job) {
+        return KinoStorage.withJobLock(() => finalizeStaleJobUnlocked(job));
+    }
+
+    function renderJob(job, active) {
         elements.jobCard.hidden = !active;
         elements.btnAll.disabled = active;
         elements.btnWatchlist.disabled = active;
@@ -145,88 +227,145 @@
     }
 
     async function render() {
-        const [snapshot, run, job] = await Promise.all([
+        let [snapshot, run, job] = await Promise.all([
             storage.getLastSnapshot(),
             storage.getLastRun(),
             storage.getJobState()
         ]);
 
+        let active = false;
+        if (job && job.running === true) {
+            active = await isJobActive(job);
+            if (!active) {
+                job = await finalizeStaleJob(job);
+                run = await storage.getLastRun();
+            }
+        }
+
         lastSnapshot = snapshot;
         renderSnapshot(snapshot);
         renderRun(run);
-        renderJob(job);
+        renderJob(job, active);
     }
 
     async function focusJob(job) {
         try {
-            if (job.windowId !== null && job.windowId !== undefined) {
-                await chrome.windows.update(job.windowId, { focused: true });
-            }
             if (job.tabId !== null && job.tabId !== undefined) {
                 await chrome.tabs.update(job.tabId, { active: true });
+            }
+            if (job.windowId !== null && job.windowId !== undefined) {
+                try {
+                    await chrome.windows.update(job.windowId, { focused: true });
+                } catch {
+                    // окно могло переехать, но вкладка найдена — фокуса вкладки достаточно
+                }
             }
             window.close();
         } catch {
             // Вкладки уже нет — сбрасываем подвисшее состояние и даём запустить заново.
-            const now = new Date().toISOString();
-            await storage.setJobState({
-                running: false,
-                mode: job.mode || 'all',
-                status: 'cancelled',
-                finishedAt: now,
-                heartbeatAt: now
-            });
+            await finalizeStaleJob(job);
             await render();
         }
     }
 
     async function launchMode(mode) {
-        setStatus('');
+        if (launching) return;
+        launching = true;
 
-        const existing = await storage.getJobState();
-        if (isJobActive(existing)) {
-            await focusJob(existing);
-            return;
-        }
+        let activeJob = null;
+        let tabOpenFailed = false;
 
-        await storage.setJobState({
-            running: true,
-            mode,
-            startedAt: new Date().toISOString(),
-            heartbeatAt: new Date().toISOString(),
-            stage: 'prepare',
-            message: 'Запуск…'
-        });
-
-        let tab;
         try {
-            tab = await chrome.tabs.create({
-                url: chrome.runtime.getURL(`collector.html?mode=${encodeURIComponent(mode)}`),
-                active: true
-            });
-        } catch {
-            await storage.setJobState({ running: false, mode, status: 'error', finishedAt: new Date().toISOString() });
-            setStatus('Не удалось открыть вкладку сбора. Попробуйте ещё раз.');
-            await render();
-            return;
-        }
+            setStatus('');
 
-        // Если сборщик уже успел сам записать состояние с этим tabId — не затираем прогресс.
-        const current = await storage.getJobState();
-        if (!(current && current.running === true && current.tabId === tab.id)) {
-            await storage.setJobState({
-                running: true,
-                mode,
-                tabId: tab.id,
-                windowId: tab.windowId,
-                startedAt: new Date().toISOString(),
-                heartbeatAt: new Date().toISOString(),
-                stage: 'prepare',
-                message: 'Запуск…'
-            });
-        }
+            await KinoStorage.withJobLock(async () => {
+                const existing = await storage.getJobState();
+                if (await isJobActive(existing)) {
+                    activeJob = existing;
+                    return;
+                }
 
-        window.close();
+                if (existing && existing.running === true) {
+                    await finalizeStaleJobUnlocked(existing);
+                }
+
+                const startedAt = new Date().toISOString();
+                const runId = KinoStorage.createRunId();
+
+                await storage.setJobState({
+                    running: true,
+                    mode,
+                    runId,
+                    startedAt,
+                    heartbeatAt: startedAt,
+                    stage: 'prepare',
+                    message: 'Запуск…'
+                });
+
+                let tab;
+                try {
+                    tab = await chrome.tabs.create({
+                        url: chrome.runtime.getURL(`collector.html?mode=${encodeURIComponent(mode)}&run=${encodeURIComponent(runId)}`),
+                        active: true
+                    });
+                } catch {
+                    tabOpenFailed = true;
+                    const finishedAt = new Date().toISOString();
+                    const current = await storage.getJobState();
+                    if (current && current.running === true && current.runId === runId) {
+                        await storage.setJobState(Object.assign({}, current, {
+                            running: false,
+                            tabId: null,
+                            windowId: null,
+                            finishedAt,
+                            heartbeatAt: finishedAt,
+                            status: 'error',
+                            message: 'Не удалось открыть вкладку сбора'
+                        }));
+                    }
+                    try {
+                        await storage.saveLastRun({
+                            status: 'error',
+                            runId,
+                            finishedAt,
+                            startedAt,
+                            mode,
+                            code: 'TAB_OPEN',
+                            message: 'Не удалось открыть вкладку сбора. Попробуйте ещё раз.',
+                            stats: null,
+                            warnings: []
+                        });
+                    } catch {
+                        // отчёт о последнем запуске не критичен
+                    }
+                    return;
+                }
+
+                // Если сборщик уже успел сам записать состояние этого запуска — не затираем прогресс.
+                const current = await storage.getJobState();
+                if (current && current.running === true && current.runId === runId && current.tabId === null) {
+                    await storage.setJobState(Object.assign({}, current, {
+                        tabId: tab.id,
+                        windowId: tab.windowId === undefined ? null : tab.windowId
+                    }));
+                }
+            });
+
+            if (activeJob) {
+                await focusJob(activeJob);
+                return;
+            }
+
+            if (tabOpenFailed) {
+                setStatus('Не удалось открыть вкладку сбора. Попробуйте ещё раз.');
+                await render();
+                return;
+            }
+
+            window.close();
+        } finally {
+            launching = false;
+        }
     }
 
     function bind() {
@@ -236,8 +375,12 @@
 
         elements.btnFocus.addEventListener('click', async () => {
             const job = await storage.getJobState();
-            if (isJobActive(job)) await focusJob(job);
-            else await render();
+            if (await isJobActive(job)) {
+                await focusJob(job);
+            } else {
+                if (job && job.running === true) await finalizeStaleJob(job);
+                await render();
+            }
         });
 
         elements.btnDownload.addEventListener('click', async () => {

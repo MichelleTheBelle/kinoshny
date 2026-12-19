@@ -110,6 +110,71 @@ test('список фильмов не считается пустым, если
     assert.match(filmsPage, /films\.length === 0/);
 });
 
+test('films-page хранит в localStorage только ручные фильмы и мигрирует старый полный список', () => {
+    const filmsPage = read('js/films-page.js');
+
+    assert.match(filmsPage, /localStorage\.setItem\('manualFilms'/);
+    assert.match(filmsPage, /localStorage\.removeItem\('films'\)/);
+    assert.match(filmsPage, /restoreStoredManualFilms/);
+    assert.equal(/localStorage\.setItem\('films'/.test(filmsPage), false);
+});
+
+test('в «Буду смотреть» есть поиск по названию, а пустой результат фильтра не заменяется случайным фильмом', () => {
+    const html = read('index.html');
+    const filmsPage = read('js/films-page.js');
+
+    assert.match(html, /<input type="search"[^>]*id="filterSearch"[^>]*oninput="scheduleRender\(\)"/);
+    assert.match(filmsPage, /query: readFilterField\('filterSearch'\)/);
+    assert.match(filmsPage, /const pool = getFilteredFilms\(\);/);
+    assert.match(filmsPage, /pool\.length === 0/);
+    assert.match(filmsPage, /По выбранным фильтрам ничего не найдено/);
+    assert.equal(/source\.length > 0 \? source : films/.test(filmsPage), false);
+    assert.equal(/pool\.length > 0 \? pool : films/.test(filmsPage), false);
+});
+
+test('фильтры и поиск сохраняются и восстанавливаются из localStorage на обеих страницах', () => {
+    const filmsPage = read('js/films-page.js');
+    const ratingsPage = read('js/ratings-page.js');
+
+    assert.match(filmsPage, /FILTERS_STORAGE_KEY = 'filmsFilters'/);
+    assert.match(filmsPage, /localStorage\.setItem\(FILTERS_STORAGE_KEY/);
+    assert.match(filmsPage, /restoreFilters\(\)/);
+    assert.match(filmsPage, /data\.genres = \[\.\.\.selectedGenres\]/);
+    assert.match(filmsPage, /data\.countries = \[\.\.\.selectedCountries\]/);
+
+    assert.match(ratingsPage, /FILTERS_STORAGE_KEY = 'ratingsFilters'/);
+    assert.match(ratingsPage, /localStorage\.setItem\(FILTERS_STORAGE_KEY/);
+    assert.match(ratingsPage, /restoreFilters\(\)/);
+    assert.match(ratingsPage, /setupFilterPersistence\(\)/);
+    assert.match(ratingsPage, /pendingGenres/);
+});
+
+test('сообщения об ошибке синхронизации указывают правильные пути к логам', () => {
+    const filmsPage = read('js/films-page.js');
+    const ratingsPage = read('js/ratings-page.js');
+
+    assert.ok(filmsPage.includes('sync\\\\last-run.log'), 'страница фильмов должна ссылаться на sync\\last-run.log');
+    assert.ok(ratingsPage.includes('sync\\\\ratings-last-run.log'), 'страница оценок должна ссылаться на sync\\ratings-last-run.log');
+});
+
+test('сводка прогноза использует Set вместо вложенного перебора оценок и фильмов', () => {
+    const ratingsPage = read('js/ratings-page.js');
+
+    assert.match(ratingsPage, /new Set\(\s*state\.films/);
+    assert.match(ratingsPage, /filmIds\.has\(Number\(item\.kpId\)\)/);
+    assert.equal(/state\.films\.some\(film => Number\(film\.kpId\) === Number\(item\.kpId\)\)/.test(ratingsPage), false);
+});
+
+test('GitHub Actions устанавливает Node.js и запускает npm test перед сборкой и публикацией', () => {
+    const workflow = fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8');
+
+    assert.match(workflow, /uses:\s*actions\/setup-node@v4/);
+    assert.match(workflow, /node-version:\s*['"]?22['"]?/);
+    assert.match(workflow, /run:\s*npm test/);
+    assert.ok(workflow.indexOf('npm test') < workflow.indexOf('node scripts/build-extension-zip.js'), 'тесты должны идти до пересборки архива');
+    assert.ok(workflow.indexOf('npm test') < workflow.indexOf('actions/upload-pages-artifact'), 'тесты должны идти до публикации');
+});
+
 test('вкладки на странице оценок размечены ARIA-атрибутами и доступны с клавиатуры', () => {
     const html = read('ratings.html');
 
@@ -171,6 +236,9 @@ test('PWA: manifest, иконки и service worker согласованы', () 
     const shellAssets = shellList[1];
     assert.equal(shellAssets.includes('films-data.js'), false, 'service worker не должен кэшировать личные данные');
     assert.equal(shellAssets.includes('ratings-data.js'), false, 'service worker не должен кэшировать личные данные');
+    assert.ok(sw.includes('/\\/extension(?:\\.html)?$/'), 'service worker должен распознавать маршрут /extension');
+    assert.ok(sw.includes("fallbackPage = './extension.html'"), 'офлайн-фолбэк /extension должен вести на extension.html');
+    assert.ok(sw.includes("fallbackPage = './ratings.html'"), 'офлайн-фолбэк /ratings должен вести на ratings.html');
     assert.ok(fs.existsSync(path.join(root, 'site', '.nojekyll')));
     assert.ok(fs.existsSync(path.join(root, '.github/workflows/pages.yml')));
     assert.ok(fs.existsSync(path.join(root, '.gitignore')));

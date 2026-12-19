@@ -37,6 +37,22 @@
         return `${item.type || 'film'}${item.kpId}`;
     }
 
+    // Запись кэша считается валидной только если она действительно содержит
+    // данные: пустые массивы и пустые объекты не должны исключать фильм из pending.
+    function isValidCachedList(value) {
+        return Array.isArray(value) && value.length > 0;
+    }
+
+    function isValidRatingsDetails(entry) {
+        return Boolean(
+            entry
+            && entry.ok === true
+            && Array.isArray(entry.genres)
+            && Array.isArray(entry.directors)
+            && (entry.genres.length > 0 || entry.directors.length > 0)
+        );
+    }
+
     async function runCollection(options, deps) {
         if (!deps || typeof deps !== 'object') throw new TypeError('Нужны зависимости сборщика');
 
@@ -96,6 +112,21 @@
             warnings: warnings.slice()
         }, extra || {});
 
+        // Если запрос завершился ошибкой уже после редиректа на страницу входа
+        // или капчи (например, HTTP 403 от Яндекса), сообщаем AUTH/CAPTCHA,
+        // а не общую сетевую ошибку.
+        const failureFromErrorUrl = error => {
+            const url = error && typeof error.url === 'string' ? error.url : '';
+            if (!url) return null;
+            if (typeof deps.isAuthUrl === 'function' && deps.isAuthUrl(url)) {
+                return failure('AUTH', AUTH_MESSAGE);
+            }
+            if (typeof deps.isCaptchaUrl === 'function' && deps.isCaptchaUrl(url)) {
+                return failure('CAPTCHA', CAPTCHA_MESSAGE);
+            }
+            return null;
+        };
+
         const userAskedSkip = () => {
             try {
                 return Boolean(typeof opts.shouldSkipEnrich === 'function' && opts.shouldSkipEnrich());
@@ -120,6 +151,8 @@
                 });
             } catch (error) {
                 if (isAbortError(error) || (opts.signal && opts.signal.aborted)) return cancelledResult();
+                const redirectFailure = failureFromErrorUrl(error);
+                if (redirectFailure) return redirectFailure;
                 return failure('NETWORK', NETWORK_MESSAGE, { detail: safeMessage(error) });
             }
 
@@ -169,6 +202,8 @@
                         });
                     } catch (error) {
                         if (isAbortError(error) || (opts.signal && opts.signal.aborted)) return cancelledResult();
+                        const redirectFailure = failureFromErrorUrl(error);
+                        if (redirectFailure) return Object.assign(redirectFailure, { detail: `watchlist page ${page}` });
                         watchlistError = `не удалось загрузить страницу ${page}: ${safeMessage(error)}`;
                         break;
                     }
@@ -209,11 +244,10 @@
                             { collected: watchlistItems.length, knownTotal: watchlistTotal }
                         );
 
-                        if (watchlistTotal === null) {
-                            if (watchlistItems.length === 0) {
-                                empty = true;
-                                watchlistTotal = 0;
-                            }
+                        if (watchlistTotal === null && page === 1 && info.emptyWatchlist) {
+                            empty = true;
+                            watchlistTotal = 0;
+                        } else if (watchlistItems.length > 0 && info.hasNextPage === false) {
                             endedNaturally = true;
                         } else {
                             watchlistError = `не удалось распознать карточки на странице ${page}`;
@@ -242,7 +276,7 @@
 
                     if (hitLimit) break;
 
-                    if (watchlistTotal) {
+                    if (watchlistTotal !== null) {
                         if (watchlistItems.length >= watchlistTotal) {
                             endedNaturally = true;
                             break;
@@ -251,8 +285,13 @@
                             endedNaturally = true;
                             break;
                         }
-                    } else if (items.length < opts.pageLimit) {
+                    } else if (info.hasNextPage === false) {
+                        // Явный признак последней страницы из пагинации.
                         endedNaturally = true;
+                        break;
+                    } else if (info.hasNextPage !== true && items.length < opts.pageLimit) {
+                        // Короткая страница без подтверждения, что дальше страниц нет:
+                        // останавливаемся, но список не считаем полным.
                         break;
                     }
 
@@ -334,6 +373,8 @@
                             });
                         } catch (error) {
                             if (isAbortError(error) || (opts.signal && opts.signal.aborted)) return cancelledResult();
+                            const redirectFailure = failureFromErrorUrl(error);
+                            if (redirectFailure) return Object.assign(redirectFailure, { detail: `ratings page ${page}` });
                             ratingsError = `не удалось загрузить страницу ${page}: ${safeMessage(error)}`;
                             break;
                         }
@@ -374,11 +415,10 @@
                                 { collected: ratingsItems.length, knownTotal: ratingsTotal }
                             );
 
-                            if (!ratingsTotal) {
-                                if (ratingsItems.length === 0) {
-                                    ratingsEmpty = true;
-                                    ratingsTotal = 0;
-                                }
+                            if (ratingsTotal === null && page === 1 && info.emptyRatings) {
+                                ratingsEmpty = true;
+                                ratingsTotal = 0;
+                            } else if (ratingsItems.length > 0 && info.hasNextPage === false) {
                                 endedNaturally = true;
                             } else {
                                 ratingsError = `не удалось распознать оценки на странице ${page}`;
@@ -401,7 +441,7 @@
                             { collected: ratingsItems.length, knownTotal: ratingsTotal }
                         );
 
-                        if (ratingsTotal) {
+                        if (ratingsTotal !== null) {
                             if (ratingsItems.length >= ratingsTotal) {
                                 endedNaturally = true;
                                 break;
@@ -410,8 +450,10 @@
                                 endedNaturally = true;
                                 break;
                             }
-                        } else if (items.length < opts.ratingsPageLimit) {
+                        } else if (info.hasNextPage === false) {
                             endedNaturally = true;
+                            break;
+                        } else if (info.hasNextPage !== true && items.length < opts.ratingsPageLimit) {
                             break;
                         }
 
@@ -471,9 +513,44 @@
                     }
                 };
 
-                const directorCache = await loadCache('director');
-                const genreCache = await loadCache('genre');
-                const ratingsDetailsCache = await loadCache('ratingsDetails');
+                const sanitizeListCache = value => {
+                    const result = {};
+                    let changed = false;
+                    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+                        return { value: result, changed };
+                    }
+                    for (const [key, entry] of Object.entries(value)) {
+                        if (isValidCachedList(entry)) result[key] = entry.slice();
+                        else changed = true;
+                    }
+                    return { value: result, changed };
+                };
+                const sanitizeRatingsCache = value => {
+                    const result = {};
+                    let changed = false;
+                    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+                        return { value: result, changed };
+                    }
+                    for (const [key, entry] of Object.entries(value)) {
+                        if (isValidRatingsDetails(entry)) {
+                            result[key] = {
+                                ok: true,
+                                genres: entry.genres.slice(),
+                                directors: entry.directors.slice()
+                            };
+                        } else {
+                            changed = true;
+                        }
+                    }
+                    return { value: result, changed };
+                };
+
+                const directorSanitized = sanitizeListCache(await loadCache('director'));
+                const genreSanitized = sanitizeListCache(await loadCache('genre'));
+                const ratingsSanitized = sanitizeRatingsCache(await loadCache('ratingsDetails'));
+                const directorCache = directorSanitized.value;
+                const genreCache = genreSanitized.value;
+                const ratingsDetailsCache = ratingsSanitized.value;
 
                 let cacheSaveFailed = false;
                 const saveCache = async (name, value) => {
@@ -487,6 +564,16 @@
                         }
                     }
                 };
+
+                // Заодно убираем из хранилища пустые legacy-записи, которые
+                // раньше считались валидным кэшем и мешали дочитывать детали.
+                if (watchlistIncluded) {
+                    if (directorSanitized.changed) await saveCache('director', directorCache);
+                    if (genreSanitized.changed) await saveCache('genre', genreCache);
+                }
+                if (ratingsIncluded && ratingsSanitized.changed) {
+                    await saveCache('ratingsDetails', ratingsDetailsCache);
+                }
 
                 let skipWarningAdded = false;
                 let blockedWarningAdded = false;
@@ -516,14 +603,14 @@
                         const key = detailKey(item);
                         if (item.directorTruncated) {
                             const cached = directorCache[key];
-                            if (Array.isArray(cached) && cached.length > 0) {
+                            if (isValidCachedList(cached)) {
                                 item.director = cached.join(', ');
                                 stats.cached++;
                             }
                         }
                         if (item.genresTruncated) {
                             const cached = genreCache[key];
-                            if (Array.isArray(cached) && cached.length > 0) {
+                            if (isValidCachedList(cached)) {
                                 item.genres = cached.slice();
                                 stats.cached++;
                             }
@@ -531,8 +618,8 @@
                     }
 
                     const pending = watchlistItems.filter(item => item.kpId && (
-                        (item.directorTruncated && !(detailKey(item) in directorCache)) ||
-                        (item.genresTruncated && !(detailKey(item) in genreCache))
+                        (item.directorTruncated && !isValidCachedList(directorCache[detailKey(item)])) ||
+                        (item.genresTruncated && !isValidCachedList(genreCache[detailKey(item)]))
                     ));
                     stats.needed = pending.length;
 
@@ -589,14 +676,14 @@
                                     item.director = details.directors.join(', ');
                                     directorCache[key] = details.directors.slice();
                                 } else if (item.directorTruncated) {
-                                    directorCache[key] = [];
+                                    delete directorCache[key];
                                 }
 
                                 if (details.genres.length > 0) {
                                     item.genres = details.genres.slice();
                                     genreCache[key] = details.genres.slice();
                                 } else if (item.genresTruncated) {
-                                    genreCache[key] = [];
+                                    delete genreCache[key];
                                 }
                             } else {
                                 consecutiveFailed++;
@@ -641,16 +728,16 @@
 
                     for (const item of ratingsItems) {
                         const entry = ratingsDetailsCache[detailKey(item)];
-                        if (entry && entry.ok) {
-                            item.genres = Array.isArray(entry.genres) ? entry.genres.slice() : [];
-                            item.directors = Array.isArray(entry.directors) ? entry.directors.slice() : [];
+                        if (isValidRatingsDetails(entry)) {
+                            item.genres = entry.genres.slice();
+                            item.directors = entry.directors.slice();
                             stats.cached++;
                         }
                     }
 
                     const pending = ratingsItems.filter(item => {
                         const entry = ratingsDetailsCache[detailKey(item)];
-                        return !(entry && entry.ok);
+                        return !isValidRatingsDetails(entry);
                     });
                     stats.needed = pending.length;
 
@@ -709,11 +796,15 @@
                                 stats.succeeded++;
                                 item.genres = details.genres.slice();
                                 item.directors = details.directors.slice();
-                                ratingsDetailsCache[key] = {
-                                    ok: true,
-                                    genres: details.genres.slice(),
-                                    directors: details.directors.slice()
-                                };
+                                if (details.genres.length > 0 || details.directors.length > 0) {
+                                    ratingsDetailsCache[key] = {
+                                        ok: true,
+                                        genres: details.genres.slice(),
+                                        directors: details.directors.slice()
+                                    };
+                                } else {
+                                    delete ratingsDetailsCache[key];
+                                }
                             } else {
                                 consecutiveFailed++;
                                 stats.failed++;

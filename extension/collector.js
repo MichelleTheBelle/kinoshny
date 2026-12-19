@@ -42,6 +42,8 @@
     let persistedStage = '';
     let currentResult = null;
     let startedAt = '';
+    let runId = '';
+    let jobQueue = Promise.resolve();
     let selfTab = { tabId: null, windowId: null };
     let lastLogMessage = '';
     let lastLogStage = '';
@@ -76,18 +78,23 @@
         return { tabId: null, windowId: null };
     }
 
-    async function writeJob(state) {
-        try {
-            await storage.setJobState(state);
-        } catch {
-            // состояние задания не критично для самого сбора
-        }
+    // Пишем состояние задания строго последовательно: иначе запоздавший
+    // heartbeat мог бы перезаписать уже сохранённый итог запуска.
+    function writeJob(state) {
+        const task = jobQueue
+            .then(() => storage.setJobState(state))
+            .catch(() => {
+                // состояние задания не критично для самого сбора
+            });
+        jobQueue = task;
+        return task;
     }
 
     function jobSnapshot(fields) {
         return Object.assign({
             running,
             mode,
+            runId,
             tabId: selfTab.tabId,
             windowId: selfTab.windowId,
             startedAt,
@@ -95,6 +102,25 @@
             stage: lastProgress ? lastProgress.stage : 'prepare',
             message: lastProgress ? lastProgress.message : 'Запуск…'
         }, fields || {});
+    }
+
+    async function tabExists(tabId) {
+        if (!Number.isInteger(tabId)) return false;
+        if (!chrome.tabs || typeof chrome.tabs.get !== 'function') return false;
+        try {
+            await chrome.tabs.get(tabId);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    async function readExistingJob() {
+        try {
+            return await storage.getJobState();
+        } catch {
+            return null;
+        }
     }
 
     function startHeartbeat() {
@@ -486,16 +512,69 @@
         log(`Сбор запущен. Режим: ${MODE_LABELS[mode]}.`);
 
         selfTab = await getSelfTab();
-        await writeJob({
-            running: true,
-            mode,
-            tabId: selfTab.tabId,
-            windowId: selfTab.windowId,
-            startedAt,
-            heartbeatAt: new Date().toISOString(),
-            stage: 'prepare',
-            message: 'Запуск…'
+        const requestedRunId = String(params.get('run') || '');
+        let conflict = false;
+
+        await KinoStorage.withJobLock(async () => {
+            const existing = await readExistingJob();
+            runId = requestedRunId || (
+                existing && existing.running === true && existing.runId && existing.tabId === selfTab.tabId
+                    ? existing.runId
+                    : KinoStorage.createRunId()
+            );
+
+            if (existing && existing.running === true) {
+                const otherTabId = Number.isInteger(existing.tabId) ? existing.tabId : null;
+                const beat = Date.parse(existing.heartbeatAt || existing.startedAt || '');
+                const otherActive = otherTabId !== null
+                    ? otherTabId !== selfTab.tabId && await tabExists(otherTabId)
+                    : !Number.isFinite(beat) || Date.now() - beat < 30000;
+                const sameRun = existing.runId === runId
+                    && (existing.tabId === null || existing.tabId === selfTab.tabId);
+
+                if (!sameRun && otherActive) {
+                    conflict = true;
+                    return;
+                }
+            }
+
+            await writeJob({
+                running: true,
+                mode,
+                runId,
+                tabId: selfTab.tabId,
+                windowId: selfTab.windowId,
+                startedAt,
+                heartbeatAt: new Date().toISOString(),
+                stage: 'prepare',
+                message: 'Запуск…'
+            });
         });
+
+        if (conflict) {
+            stopHeartbeat();
+            running = false;
+            controller = null;
+            showResultCard(
+                'error',
+                'Сбор уже идёт',
+                'Сбор уже запущен в другой вкладке. Дождитесь его завершения или закройте ту вкладку.',
+                []
+            );
+            elements.btnDownload.hidden = true;
+            elements.btnRetry.hidden = false;
+            elements.btnCancel.hidden = true;
+            elements.controlsHint.textContent = 'Можно вернуться к уже открытой вкладке сбора.';
+            setProgress({
+                title: 'Сбор уже идёт',
+                message: 'Другой сбор ещё не завершён.',
+                counter: '',
+                stopped: true
+            });
+            log('Сбор уже запущен в другой вкладке.');
+            return;
+        }
+
         startHeartbeat();
 
         let result;
@@ -537,10 +616,12 @@
 
         const finishedAt = new Date().toISOString();
 
+        await KinoStorage.withJobLock(async () => {
         if (result && result.ok) {
             currentResult = result;
             renderSuccess(result);
 
+            let snapshotSaved = false;
             try {
                 await storage.saveLastSnapshot({
                     savedAt: finishedAt,
@@ -549,8 +630,10 @@
                     mode,
                     warnings: result.warnings
                 });
+                snapshotSaved = true;
                 await storage.saveLastRun({
                     status: 'ok',
+                    runId,
                     finishedAt,
                     startedAt,
                     mode,
@@ -558,18 +641,18 @@
                     stats: result.stats,
                     warnings: result.warnings
                 });
-                await writeJob(jobSnapshot({
-                    running: false,
-                    finishedAt,
-                    heartbeatAt: finishedAt,
-                    stage: 'done',
-                    message: 'Снимок готов',
-                    status: 'ok'
-                }));
             } catch (error) {
                 appendStorageWarning();
                 log(`Не удалось сохранить снимок в браузере: ${errorMessage(error)}`);
             }
+            await writeJob(jobSnapshot({
+                running: false,
+                finishedAt,
+                heartbeatAt: finishedAt,
+                stage: snapshotSaved ? 'done' : 'error',
+                message: snapshotSaved ? 'Снимок готов' : 'Не удалось сохранить снимок в браузере',
+                status: snapshotSaved ? 'ok' : 'error'
+            }));
             return;
         }
 
@@ -578,6 +661,7 @@
             try {
                 await storage.saveLastRun({
                     status: 'cancelled',
+                    runId,
                     finishedAt,
                     startedAt,
                     mode,
@@ -585,17 +669,17 @@
                     message: 'Сбор отменён. Прежний снимок не изменён.',
                     warnings: (result && result.warnings) || []
                 });
-                await writeJob(jobSnapshot({
-                    running: false,
-                    finishedAt,
-                    heartbeatAt: finishedAt,
-                    stage: 'cancelled',
-                    message: 'Сбор отменён',
-                    status: 'cancelled'
-                }));
             } catch {
                 // отчёт о последнем запуске не критичен
             }
+            await writeJob(jobSnapshot({
+                running: false,
+                finishedAt,
+                heartbeatAt: finishedAt,
+                stage: 'cancelled',
+                message: 'Сбор отменён',
+                status: 'cancelled'
+            }));
             return;
         }
 
@@ -603,6 +687,7 @@
         try {
             await storage.saveLastRun({
                 status: 'error',
+                runId,
                 finishedAt,
                 startedAt,
                 mode,
@@ -610,17 +695,18 @@
                 message: (result && result.message) || 'Сбор не удался.',
                 warnings: (result && result.warnings) || []
             });
-            await writeJob(jobSnapshot({
-                running: false,
-                finishedAt,
-                heartbeatAt: finishedAt,
-                stage: 'error',
-                message: (result && result.message) || 'Сбор не удался.',
-                status: 'error'
-            }));
         } catch {
             // отчёт о последнем запуске не критичен
         }
+        await writeJob(jobSnapshot({
+            running: false,
+            finishedAt,
+            heartbeatAt: finishedAt,
+            stage: 'error',
+            message: (result && result.message) || 'Сбор не удался.',
+            status: 'error'
+        }));
+        });
     }
 
     function bind() {
