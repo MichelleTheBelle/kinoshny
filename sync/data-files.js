@@ -57,11 +57,32 @@ function cleanList(values) {
         .filter(value => value && !/^\d{4}$/.test(value));
 }
 
+function summarizeChanges(report) {
+    if (!report || typeof report !== 'object' || Array.isArray(report)) return null;
+
+    const count = value => {
+        if (Array.isArray(value)) return value.length;
+        const number = Number(value);
+        return Number.isFinite(number) && number >= 0 ? Math.floor(number) : null;
+    };
+
+    const added = count(report.added);
+    const removed = count(report.removed);
+    const changed = count(report.changed);
+    if (added === null || removed === null || changed === null) return null;
+
+    return {
+        comparedAt: typeof report.comparedAt === 'string' ? report.comparedAt : '',
+        added,
+        removed,
+        changed
+    };
+}
+
 function buildWatchlistPayload(films, meta = {}, options = {}) {
     const updatedAt = options.updatedAt ||
         (options.now instanceof Date ? options.now.toISOString() : new Date().toISOString());
-
-    return {
+    const payload = {
         updatedAt,
         source: options.source || '',
         expectedTotal: Number.isFinite(meta.expectedTotal) ? meta.expectedTotal : films.length,
@@ -76,6 +97,13 @@ function buildWatchlistPayload(films, meta = {}, options = {}) {
             };
         })
     };
+
+    // Сводка сравнения с прошлым films-data.js — чтобы приложение показывало
+    // реальные изменения синхронизации, а не размер заново загруженного списка.
+    const changes = summarizeChanges(meta.changes);
+    if (changes) payload.changes = changes;
+
+    return payload;
 }
 
 function sortRatingsForOutput(ratings) {
@@ -217,6 +245,7 @@ module.exports = {
     buildRatingsPayload,
     sortRatingsForOutput,
     filmKey,
+    summarizeChanges,
     compareFilms,
     compareRatings
 };

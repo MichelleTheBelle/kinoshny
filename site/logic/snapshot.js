@@ -91,6 +91,22 @@
         };
     }
 
+    function normalizeWatchlistChanges(value) {
+        if (!isObject(value)) return null;
+
+        const counts = {};
+        for (const field of ['added', 'removed', 'changed']) {
+            const number = Number(value[field]);
+            if (!Number.isFinite(number) || number < 0) return null;
+            counts[field] = Math.floor(number);
+        }
+
+        return {
+            comparedAt: typeof value.comparedAt === 'string' ? value.comparedAt : '',
+            ...counts
+        };
+    }
+
     function normalizeWatchlistPayload(value) {
         if (!isObject(value) || !Array.isArray(value.films)) return null;
 
@@ -110,13 +126,18 @@
                 ? false
                 : films.length >= expectedTotal - COMPLETE_TOLERANCE;
 
-        return {
+        const watchlist = {
             updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : '',
             source: typeof value.source === 'string' ? value.source : '',
             expectedTotal,
             complete,
             films
         };
+
+        const changes = normalizeWatchlistChanges(value.changes);
+        if (changes) watchlist.changes = changes;
+
+        return watchlist;
     }
 
     function normalizeRatingsPayload(value) {

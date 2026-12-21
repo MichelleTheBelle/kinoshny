@@ -531,10 +531,6 @@ function exportFilms() {
     URL.revokeObjectURL(url);
 }
 
-function formatSyncDate(iso) {
-    return Core.formatDate(iso);
-}
-
 function updateSyncStatus(message, isError = false) {
     const status = document.getElementById('syncStatus');
     if (!status) return;
@@ -557,19 +553,7 @@ function describeSync(result) {
         return 'Данных «Буду смотреть» пока нет. Импортируйте снимок Кинопоиска (.json) или запустите синхронизацию на компьютере.';
     }
 
-    const { data, stats, source } = result;
-    const date = formatSyncDate((data && data.updatedAt) || result.savedAt) || 'дата неизвестна';
-    const prefix = source === 'snapshot' ? 'Снимок Кинопоиска' : 'Автообновление';
-    const parts = [`${prefix}: ${date}`];
-
-    if (stats) {
-        if (stats.added) parts.push(`добавлено ${stats.added}`);
-        if (stats.updated) parts.push(`обновлено ${stats.updated}`);
-        if (stats.removed) parts.push(`убрано ${stats.removed} (нет в «Буду смотреть»)`);
-        if (stats.skippedDeleted) parts.push(`пропущено удалённых ${stats.skippedDeleted}`);
-    }
-
-    return parts.join(', ') + '.';
+    return Films.describeSync(result);
 }
 
 // Ключ для сверки с «Буду смотреть»: kpId, иначе название + год.

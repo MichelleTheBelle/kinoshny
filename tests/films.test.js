@@ -177,6 +177,55 @@ test('mergeWatchlist: удаление только при полной синх
     assert.equal(store4.films.length, 2);
 });
 
+test('describeSync показывает изменения из сводки синхронизации, а не локальный merge', () => {
+    const data = {
+        updatedAt: '2026-12-21T07:06:09.397Z',
+        changes: { comparedAt: '2026-12-21T07:06:09.397Z', added: 0, removed: 0, changed: 0 }
+    };
+    const unchanged = films.describeSync({
+        found: true,
+        source: 'legacy',
+        data,
+        stats: { added: 4001, updated: 0, removed: 0, skippedDeleted: 0 }
+    });
+    assert.match(unchanged, /^Автообновление: /);
+    assert.equal(unchanged.includes('добавлено'), false);
+    assert.equal(unchanged.includes('обновлено'), false);
+
+    const changed = films.describeSync({
+        found: true,
+        source: 'legacy',
+        data: {
+            updatedAt: data.updatedAt,
+            changes: { added: 2, removed: 1, changed: 3 }
+        },
+        stats: { added: 4001, updated: 0, removed: 0, skippedDeleted: 4 }
+    });
+    assert.match(changed, /добавлено 2/);
+    assert.match(changed, /обновлено 3/);
+    assert.match(changed, /убрано 1 \(нет в «Буду смотреть»\)/);
+    assert.match(changed, /пропущено удалённых 4/);
+
+    // Старый films-data.js без сводки: не показываем весь список как добавленный.
+    const legacy = films.describeSync({
+        found: true,
+        source: 'legacy',
+        data: { updatedAt: data.updatedAt },
+        stats: { added: 4001, updated: 0, removed: 0, skippedDeleted: 0 }
+    });
+    assert.equal(legacy.includes('добавлено'), false);
+
+    const fromSnapshot = films.describeSync({
+        found: true,
+        source: 'snapshot',
+        data,
+        stats: {}
+    });
+    assert.match(fromSnapshot, /^Снимок Кинопоиска: /);
+    assert.equal(fromSnapshot.includes('добавлено'), false);
+    assert.equal(films.describeSync({ found: false }), '');
+});
+
 test('filterFilms: диапазоны года, длительности, рейтинга КП', () => {
     const list = [
         { name: 'A', year: '2000', duration: '90', kpRating: 7.0 },

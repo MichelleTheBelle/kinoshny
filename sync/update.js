@@ -396,7 +396,7 @@ async function main() {
         const report = compareFilms(readPreviousFilms(outputFile), all);
         logChanges(report);
 
-        const outputPath = writeOutput(all, { expectedTotal: total, complete });
+        const outputPath = writeOutput(all, { expectedTotal: total, complete, changes: report });
         log(`Записано ${all.length} фильмов в ${outputPath}`);
 
         if (report) {

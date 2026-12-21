@@ -21,6 +21,12 @@ function makeEnv() {
             source: 'https://kp/watchlist',
             expectedTotal: 2,
             complete: true,
+            changes: {
+                comparedAt: '2026-05-01T09:59:00.000Z',
+                added: 0,
+                removed: 0,
+                changed: 0
+            },
             films: [
                 { kpId: 1, name: 'Фильм A', year: '2020', genres: ['драма'] },
                 { kpId: 2, name: 'Фильм B', year: '2021', genres: ['комедия'] }
@@ -64,6 +70,12 @@ test('buildSnapshotFromDataFiles читает films-data.js и ratings-data.js �
         assert.equal(snapshot.exportedAt, '2026-05-03T12:00:00.000Z');
         assert.equal(snapshot.source, 'sync');
         assert.equal(snapshot.watchlist.films.length, 2);
+        assert.deepEqual(snapshot.watchlist.changes, {
+            comparedAt: '2026-05-01T09:59:00.000Z',
+            added: 0,
+            removed: 0,
+            changed: 0
+        });
         assert.equal(snapshot.ratings.ratings.length, 2);
 
         // Снимок проходит собственную проверку приложения.

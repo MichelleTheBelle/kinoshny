@@ -226,6 +226,46 @@
         return stats;
     }
 
+    // Сводка сравнения из films-data.js / снимка (added/removed/changed).
+    function normalizeSyncChanges(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+
+        const changes = {};
+        for (const field of ['added', 'removed', 'changed']) {
+            const number = Number(value[field]);
+            if (!Number.isFinite(number) || number < 0) return null;
+            changes[field] = Math.floor(number);
+        }
+
+        return {
+            comparedAt: typeof value.comparedAt === 'string' ? value.comparedAt : '',
+            ...changes
+        };
+    }
+
+    // Текст статуса загрузки списка. Изменения берём из сводки синхронизации:
+    // после перезагрузки страницы полный список загружается заново, поэтому
+    // локальный mergeWatchlist видит все фильмы как добавленные.
+    function describeSync(result) {
+        if (!result || !result.found) return '';
+
+        const { data, stats, source } = result;
+        const date = core.formatDate((data && data.updatedAt) || result.savedAt) || 'дата неизвестна';
+        const prefix = source === 'snapshot' ? 'Снимок Кинопоиска' : 'Автообновление';
+        const parts = [`${prefix}: ${date}`];
+        const changes = normalizeSyncChanges(data && data.changes);
+
+        if (changes) {
+            if (changes.added) parts.push(`добавлено ${changes.added}`);
+            if (changes.changed) parts.push(`обновлено ${changes.changed}`);
+            if (changes.removed) parts.push(`убрано ${changes.removed} (нет в «Буду смотреть»)`);
+        }
+
+        if (stats && stats.skippedDeleted) parts.push(`пропущено удалённых ${stats.skippedDeleted}`);
+
+        return parts.join(', ') + '.';
+    }
+
     // ---------- Фильтры и сортировки ----------
 
     function normalizeNumber(value) {
@@ -511,6 +551,8 @@
         findFilmIndexFlexible,
         addOrUpdateFilm,
         mergeWatchlist,
+        normalizeSyncChanges,
+        describeSync,
         normalizeNumber,
         compareBySortOptions,
         parseInputNumber,

@@ -119,6 +119,16 @@ test('films-page хранит в localStorage только ручные филь
     assert.equal(/localStorage\.setItem\('films'/.test(filmsPage), false);
 });
 
+test('статус автообновления берёт изменения из сводки синхронизации, а не из локального слияния', () => {
+    const filmsPage = read('js/films-page.js');
+    const filmsLogic = read('logic/films.js');
+
+    assert.match(filmsPage, /Films\.describeSync\(result\)/);
+    assert.equal(/stats\.added/.test(filmsPage), false);
+    assert.match(filmsLogic, /data && data\.changes/);
+    assert.match(filmsLogic, /function describeSync\(result\)/);
+});
+
 test('в «Буду смотреть» есть поиск по названию, а пустой результат фильтра не заменяется случайным фильмом', () => {
     const html = read('index.html');
     const filmsPage = read('js/films-page.js');

@@ -111,6 +111,36 @@ test('buildWatchlistPayload чистит жанры/страны, убирает
     assert.ok(!Number.isNaN(Date.parse(fallback.updatedAt)));
 });
 
+test('buildWatchlistPayload сохраняет сводку изменений синхронизации без полных списков', () => {
+    const now = new Date('2026-05-01T10:00:00.000Z');
+    const report = {
+        comparedAt: '2026-05-01T09:59:00.000Z',
+        previousTotal: 3,
+        currentTotal: 3,
+        added: [{ kpId: 4, name: 'Новый' }],
+        removed: [{ kpId: 2, name: 'Старый' }, { kpId: 3, name: 'Ещё старый' }],
+        changed: []
+    };
+    const payload = dataFiles.buildWatchlistPayload(
+        [{ kpId: 1, name: 'Фильм' }],
+        { expectedTotal: 1, complete: true, changes: report },
+        { now, source: 'https://kp' }
+    );
+
+    assert.deepEqual(payload.changes, {
+        comparedAt: '2026-05-01T09:59:00.000Z',
+        added: 1,
+        removed: 2,
+        changed: 0
+    });
+    assert.equal(Array.isArray(payload.changes.added), false);
+    assert.equal('previousTotal' in payload.changes, false);
+    assert.equal('changes' in dataFiles.buildWatchlistPayload([{ name: 'A' }], {}), false);
+    assert.equal('changes' in dataFiles.buildWatchlistPayload([{ name: 'A' }], {
+        changes: { comparedAt: '', added: -1, removed: 0, changed: 0 }
+    }), false);
+});
+
 test('buildRatingsPayload сортирует по дате оценки, затем по kpId', () => {
     const ratings = [
         { kpId: 1, rating: 7, ratedAt: '2020-01-01T00:00:00.000Z' },

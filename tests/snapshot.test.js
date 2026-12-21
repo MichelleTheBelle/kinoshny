@@ -86,6 +86,42 @@ test('buildSnapshot собирает KinoSnapshot v1 из payload-ов и нор
     assert.deepEqual(stats, { hasWatchlist: true, hasRatings: true, films: 2, ratings: 2, complete: true });
 });
 
+test('normalizeWatchlistPayload сохраняет сводку изменений и отбрасывает некорректную', () => {
+    const withChanges = snapshot.normalizeWatchlistPayload({
+        films: [{ kpId: 1, name: 'A' }],
+        changes: { comparedAt: '2026-05-01T09:59:00.000Z', added: 1, removed: 2, changed: '3' }
+    });
+    assert.deepEqual(withChanges.changes, {
+        comparedAt: '2026-05-01T09:59:00.000Z',
+        added: 1,
+        removed: 2,
+        changed: 3
+    });
+
+    const built = snapshot.buildSnapshot({
+        watchlist: {
+            films: [{ kpId: 1, name: 'A' }],
+            changes: { added: 0, removed: 0, changed: 0 }
+        }
+    });
+    assert.deepEqual(built.watchlist.changes, { comparedAt: '', added: 0, removed: 0, changed: 0 });
+    assert.equal(snapshot.validateSnapshot(built).snapshot.watchlist.changes.added, 0);
+
+    for (const changes of [
+        null,
+        [],
+        { added: -1, removed: 0, changed: 0 },
+        { added: 1, removed: 'нет', changed: 0 },
+        { added: 1 }
+    ]) {
+        const normalized = snapshot.normalizeWatchlistPayload({
+            films: [{ kpId: 1, name: 'A' }],
+            changes
+        });
+        assert.equal('changes' in normalized, false);
+    }
+});
+
 test('buildSnapshot допускает одну секцию и возвращает null без данных', () => {
     const onlyRatings = snapshot.buildSnapshot({ ratings: RATINGS, source: 'export' });
     assert.equal(onlyRatings.watchlist, undefined);
